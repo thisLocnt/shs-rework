@@ -1,8 +1,10 @@
-import { View, Text, ScrollView, TouchableOpacity, useWindowDimensions, Alert, TextInput, Modal } from 'react-native';
+import { View, Text, ScrollView, TouchableOpacity, useWindowDimensions, Platform, TextInput, Modal } from 'react-native';
 import { useEffect, useState } from 'react';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useTrackingStore } from '@/store/trackingStore';
-import { SENSORS_SUPPORTED, sensorService } from '@/services/sensorService';
+import { useScreenAwake } from '@/hooks/useScreenAwake';
+import { notify } from '@/services/dialog';
+import { sensorService } from '@/services/sensorService';
 import { sessionRecorder } from '@/services/sessionService';
 import { storageService } from '@/services/storageService';
 import { TrajectoryMap } from '@/components/TrajectoryMap';
@@ -51,17 +53,23 @@ export default function TrackScreen() {
     sensorService.setCalibration(calibration.k);
   }, [calibration.k]);
 
+  useScreenAwake(isTracking);
+
   async function handleStart() {
+    if (sensorService.isRunning) {
+      notify('Calibration is running', 'Finish or cancel it before you start tracking.');
+      return;
+    }
     const granted = await sensorService.requestPermissions();
     if (!granted) {
-      Alert.alert('Permission denied', 'Motion sensors are required.');
+      notify('Permission denied', 'Motion sensors are required.');
       return;
     }
 
     reset();
     const sessionId = sessionRecorder.start();
 
-    await sensorService.start(
+    sensorService.start(
       (sample) => addSample(sample),
       (step) => {
         addStep(step);
@@ -71,6 +79,10 @@ export default function TrackScreen() {
         setActivity(act);
         setPhonePose(pose);
         sessionRecorder.setActivity(act);
+      },
+      () => {
+        setTracking(false);
+        notify('No motion sensors', 'Open this on a phone. In a browser, the address must start with https.');
       },
     );
     setTracking(true, sessionId);
@@ -88,14 +100,14 @@ export default function TrackScreen() {
 
   function handleSave() {
     if (!sessionName.trim()) {
-      Alert.alert('Name required', 'Please enter a session name.');
+      notify('Name required', 'Please enter a session name.');
       return;
     }
     sessionRecorder.save(sessionName.trim(), calibration.k);
     setSaveModalOpen(false);
     setSessionName('');
     reset();
-    Alert.alert('Saved', 'Session saved to library.');
+    notify('Saved', 'Session saved to library.');
   }
 
   function handleDiscard() {
@@ -121,15 +133,15 @@ export default function TrackScreen() {
           )}
         </View>
 
-        {!SENSORS_SUPPORTED && (
+        {Platform.OS === 'web' && isTracking && (
           <View className="bg-yellow-900/40 border border-yellow-600 rounded-xl p-3 mb-4">
             <Text className="text-yellow-400 text-sm">
-              Browser preview: motion sensors only work in the phone app.
+              Keep this page open. Browsers stop the sensors when you leave it or lock the screen.
             </Text>
           </View>
         )}
 
-        {SENSORS_SUPPORTED && !calibration.isCalibrated && (
+        {!calibration.isCalibrated && (
           <View className="bg-yellow-900/40 border border-yellow-600 rounded-xl p-3 mb-4">
             <Text className="text-yellow-400 text-sm">
               Not calibrated yet — using default k=1.0. Go to Calibrate tab.
@@ -160,8 +172,7 @@ export default function TrackScreen() {
       <View className="px-4 pb-6">
         <TouchableOpacity
           onPress={isTracking ? handleStop : handleStart}
-          disabled={!SENSORS_SUPPORTED}
-          className={`rounded-2xl py-4 items-center ${isTracking ? 'bg-red-600' : 'bg-primary'} ${SENSORS_SUPPORTED ? '' : 'opacity-40'}`}
+          className={`rounded-2xl py-4 items-center ${isTracking ? 'bg-red-600' : 'bg-primary'}`}
         >
           <Text className="text-white font-bold text-lg">
             {isTracking ? 'Stop & Save' : 'Start Tracking'}

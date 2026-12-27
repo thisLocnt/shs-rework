@@ -59,9 +59,16 @@ algorithms/
   activityClassifier.ts    — walk/run/stand/turn classifier (cadence-based)
   phonePoseDetector.ts     — pocket/hand/swing detection from gravity vector
   headingFusion.ts         — gyro + magnetometer complementary filter
+  webMotion.ts             — đổi sự kiện cảm biến của trình duyệt
+
+hooks/
+  useScreenAwake.ts        — giữ màn hình sáng khi đang đo
 
 services/
-  sensorService.ts         — DeviceMotion subscription (bounded buffer)
+  motionSource(.web).ts    — đọc cảm biến, đổi về cùng dấu và đơn vị
+  dialog(.web).ts          — thông báo và hỏi xác nhận
+  exportFile(.web).ts      — chia sẻ file, hoặc tải xuống trên web
+  sensorService.ts         — xử lý mẫu cảm biến thành bước và vị trí
   sessionService.ts        — Session lifecycle (start/stop/save/load)
   storageService.ts        — MMKV wrapper
 
@@ -91,7 +98,8 @@ tests/                     — `npm test`, chạy trên bước đi mô phỏng
 - Step length model nhận variance theo g² và nhịp theo bước/phút
 - Heading: radian, 0 = bắc, theo chiều kim đồng hồ; hiển thị bằng độ
 - Android 12+ cần quyền `HIGH_SAMPLING_RATE_SENSORS`, thiếu thì chỉ ~5 mẫu/giây
-- Bản web chỉ xem giao diện, không có cảm biến
+- Web đọc `devicemotion`/`deviceorientation` trực tiếp, chỉ khi trang đang mở và có HTTPS
+- iOS (cả app lẫn Safari) trả gia tốc ngược dấu so với Android; `motionSource` đổi về một chuẩn
 
 ## Critical insight from migration
 

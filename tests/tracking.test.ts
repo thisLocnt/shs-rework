@@ -4,7 +4,8 @@ import { compassHeading, groundAxes, subtract, toGroundFrame } from '../algorith
 import { HeadingFusion, wrapAngle } from '../algorithms/headingFusion';
 import { detectPhonePose } from '../algorithms/phonePoseDetector';
 import { estimateStepLength, StepDetector } from '../algorithms/stepDetection';
-import { phoneReadings, walkAccel } from './walk';
+import { fromBrowser } from '../algorithms/webMotion';
+import { browserReadings, phoneReadings, walkAccel } from './walk';
 
 const deg = (rad: number) => (rad * 180) / Math.PI;
 
@@ -87,3 +88,26 @@ test('phone pose: flat is hand, on its edge is pocket', () => {
   assert.equal(pose(35), 'hand');
   assert.equal(pose(85), 'pocket');
 });
+
+for (const ios of [false, true]) {
+  test(`browser events from ${ios ? 'iOS' : 'Android'} give the same reading as the app`, () => {
+    for (const tilt of [0, 30, 60, 85]) {
+      for (const heading of [0, 90, 200, 315]) {
+        const b = browserReadings(heading, tilt, 1.5, ios);
+        const reading = fromBrowser(b.acceleration, b.accelerationIncludingGravity, {
+          relative: { ...b.angles, alpha: (b.angles.alpha + 70) % 360 }, // started somewhere else
+          absolute: ios ? null : b.angles,
+          compassHeading: ios ? heading : null,
+        });
+        assert.ok(reading);
+        const axes = groundAxes(reading.down);
+        assert.ok(axes);
+        const where = `tilt ${tilt}, heading ${heading}`;
+        const rad = (heading * Math.PI) / 180;
+        assert.ok(Math.abs(toGroundFrame(reading.acceleration, axes).z - 1.5) < 1e-9, where);
+        assert.ok(Math.abs(wrapAngle(reading.compass! - rad)) < 1e-6, where);
+        assert.ok(Math.abs(wrapAngle(reading.yaw + rad - (70 * Math.PI) / 180)) < 1e-6, where);
+      }
+    }
+  });
+}

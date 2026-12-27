@@ -28,3 +28,20 @@ export function phoneReadings(headingDeg: number, tiltDeg: number, verticalAccel
     yaw: -h,
   };
 }
+
+/** What a browser sends for the same phone. iOS Safari flips both accelerations. */
+export function browserReadings(headingDeg: number, tiltDeg: number, verticalAccel: number, ios: boolean) {
+  const { acceleration, accelerationIncludingGravity: down } = phoneReadings(headingDeg, tiltDeg, 0);
+  const lift = phoneReadings(headingDeg, tiltDeg, verticalAccel).acceleration;
+  const sign = ios ? -1 : 1;
+  const mix = (g: number): Vec3 => ({
+    x: sign * (acceleration.x + lift.x - g * down.x),
+    y: sign * (acceleration.y + lift.y - g * down.y),
+    z: sign * (acceleration.z + lift.z - g * down.z),
+  });
+  return {
+    acceleration: mix(0),
+    accelerationIncludingGravity: mix(1),
+    angles: { alpha: (360 - headingDeg) % 360, beta: tiltDeg, gamma: 0 },
+  };
+}

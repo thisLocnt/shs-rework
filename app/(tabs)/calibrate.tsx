@@ -1,11 +1,10 @@
-import { View, Text, TextInput, TouchableOpacity, Alert } from 'react-native';
-import { useState, useRef, useEffect } from 'react';
+import { View, Text, TextInput, TouchableOpacity } from 'react-native';
+import { useState, useRef } from 'react';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import { DeviceMotion } from 'expo-sensors';
-import { groundAxes, subtract, toGroundFrame } from '@/algorithms/groundFrame';
-import { StepDetector } from '@/algorithms/stepDetection';
 import { useTrackingStore } from '@/store/trackingStore';
-import { SENSORS_SUPPORTED, sensorService } from '@/services/sensorService';
+import { useScreenAwake } from '@/hooks/useScreenAwake';
+import { notify } from '@/services/dialog';
+import { sensorService } from '@/services/sensorService';
 import { storageService } from '@/services/storageService';
 
 type Phase = 'idle' | 'walking' | 'done';
@@ -22,61 +21,52 @@ export default function CalibrateScreen() {
   const [stepCount, setStepCount] = useState(0);
   // Walked distance according to the step length model with k = 1
   const modelDistanceRef = useRef(0);
-  const subscriptionRef = useRef<ReturnType<typeof DeviceMotion.addListener> | null>(null);
 
-  useEffect(() => stopListening, []);
-
-  function stopListening() {
-    subscriptionRef.current?.remove();
-    subscriptionRef.current = null;
-  }
+  useScreenAwake(phase === 'walking');
 
   async function startCalibration() {
     const dist = parseDistance(distance);
     if (isNaN(dist) || dist <= 0) {
-      Alert.alert('Invalid distance', 'Enter a positive distance in meters.');
+      notify('Invalid distance', 'Enter a positive distance in meters.');
       return;
     }
     if (isTracking) {
-      Alert.alert('Tracking is running', 'Stop tracking before you calibrate.');
+      notify('Tracking is running', 'Stop tracking before you calibrate.');
       return;
     }
     if (!(await sensorService.requestPermissions())) {
-      Alert.alert('Permission denied', 'Motion sensors are required.');
+      notify('Permission denied', 'Motion sensors are required.');
       return;
     }
     setPhase('walking');
     setStepCount(0);
     modelDistanceRef.current = 0;
 
-    DeviceMotion.setUpdateInterval(20);
-    const detector = new StepDetector();
     let steps = 0;
-
-    stopListening();
-    subscriptionRef.current = DeviceMotion.addListener((data) => {
-      const { acceleration, accelerationIncludingGravity } = data;
-      if (!acceleration || !accelerationIncludingGravity) return;
-
-      const axes = groundAxes(subtract(accelerationIncludingGravity, acceleration));
-      if (!axes) return;
-
-      const step = detector.push(toGroundFrame(acceleration, axes).z, Date.now(), 1);
-      if (step) {
+    sensorService.setCalibration(1);
+    sensorService.start(
+      () => {},
+      (step) => {
         steps++;
         modelDistanceRef.current += step.stepLength;
         setStepCount(steps);
-      }
-    });
+      },
+      () => {},
+      () => {
+        cancelCalibration();
+        notify('No motion sensors', 'Open this on a phone. In a browser, the address must start with https.');
+      },
+    );
   }
 
   function finishCalibration() {
-    stopListening();
+    sensorService.stop();
+    sensorService.setCalibration(calibration.k);
     setPhase('done');
 
     const dist = parseDistance(distance);
     if (modelDistanceRef.current === 0) {
-      Alert.alert('No steps detected', 'Walk again and try.');
+      notify('No steps detected', 'Walk again and try.');
       setPhase('idle');
       return;
     }
@@ -88,7 +78,8 @@ export default function CalibrateScreen() {
   }
 
   function cancelCalibration() {
-    stopListening();
+    sensorService.stop();
+    sensorService.setCalibration(calibration.k);
     setPhase('idle');
     setStepCount(0);
   }
@@ -133,8 +124,7 @@ export default function CalibrateScreen() {
             </Text>
             <TouchableOpacity
               onPress={startCalibration}
-              disabled={!SENSORS_SUPPORTED}
-              className={`bg-primary rounded-2xl py-4 items-center ${SENSORS_SUPPORTED ? '' : 'opacity-40'}`}
+              className="bg-primary rounded-2xl py-4 items-center"
             >
               <Text className="text-white font-bold text-lg">Start Walking</Text>
             </TouchableOpacity>

@@ -30,7 +30,9 @@ npm run android   # or: npm run ios
 
 Use a real phone. Simulators are terrible at walking.
 
-`npm run web` opens the interface in a browser, without sensors.
+It also runs in a phone browser. `npm run build:web` puts the site in `dist/`; host it on HTTPS, because phones hide their sensors from anything else. Keep the page open while you walk, since browsers stop the sensors when it is hidden or the screen locks.
+
+On a computer, `npm run web` is enough to look around.
 
 ## Using it
 

@@ -4,8 +4,7 @@ import type { Vec3 } from '@/types/sensors';
  * Everything here works from the gravity vector instead of Euler angles, so it
  * does not depend on how each platform orders or signs pitch and roll.
  *
- * `down` is `accelerationIncludingGravity - acceleration`. expo-sensors reports
- * it pointing at the ground on both iOS and Android (z ≈ -9.8 when face up).
+ * `down` points at the ground: z ≈ -9.8 when the phone lies face up.
  */
 
 /** Horizontal axes of the phone, expressed in the device frame. */
@@ -47,11 +46,15 @@ export function subtract(a: Vec3, b: Vec3): Vec3 {
   return { x: a.x - b.x, y: a.y - b.y, z: a.z - b.z };
 }
 
+export function negate(v: Vec3): Vec3 {
+  return scale(v, -1);
+}
+
 function scale(v: Vec3, k: number): Vec3 {
   return { x: v.x * k, y: v.y * k, z: v.z * k };
 }
 
-function dot(a: Vec3, b: Vec3): number {
+export function dot(a: Vec3, b: Vec3): number {
   return a.x * b.x + a.y * b.y + a.z * b.z;
 }
 
