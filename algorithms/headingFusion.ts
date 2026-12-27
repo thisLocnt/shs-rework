@@ -1,55 +1,48 @@
 /**
- * Complementary filter fusing gyroscope yaw + magnetometer heading.
+ * Complementary filter: follows the change in device yaw (fast, drifts) and
+ * leans slowly towards the compass (noisy, but knows where north is).
  *
- * Gyro is responsive but drifts; magnetometer is stable but noisy + affected
- * by indoor magnetic disturbances. Weighted fusion gives a stable heading.
+ *   heading = heading + yawChange + (1 - ALPHA) * (compass - heading)
  *
- *   fused = alpha * (prev + gyroDeltaYaw) + (1 - alpha) * magnetometerHeading
- *
- * alpha typically 0.95-0.98 — trust gyro short-term, magnetometer long-term.
+ * Headings are compass style: radians, 0 = north, clockwise, in [0, 2π).
  */
 
 const ALPHA = 0.96;
+const TWO_PI = 2 * Math.PI;
 
 export class HeadingFusion {
-  private fused: number = 0;
-  private initialized = false;
+  private heading = 0;
+  private lastYaw: number | null = null;
+  private hasCompass = false;
 
   reset() {
-    this.fused = 0;
-    this.initialized = false;
+    this.heading = 0;
+    this.lastYaw = null;
+    this.hasCompass = false;
   }
 
-  update(gyroYawRad: number, magnetometerHeadingRad: number | null): number {
-    if (!this.initialized) {
-      this.fused = magnetometerHeadingRad ?? gyroYawRad;
-      this.initialized = true;
-      return this.fused;
+  /**
+   * @param yawRad device yaw from DeviceMotion, in radians, counterclockwise
+   * @param compassRad compass heading in radians, or null if there is none
+   */
+  update(yawRad: number, compassRad: number | null): number {
+    // Yaw grows counterclockwise, headings grow clockwise.
+    this.heading -= this.lastYaw === null ? yawRad : wrapAngle(yawRad - this.lastYaw);
+    this.lastYaw = yawRad;
+
+    if (compassRad !== null) {
+      const error = wrapAngle(compassRad - this.heading);
+      // Take the first compass reading as is, since yaw may have any zero point.
+      this.heading += this.hasCompass ? (1 - ALPHA) * error : error;
+      this.hasCompass = true;
     }
 
-    if (magnetometerHeadingRad === null) {
-      this.fused = gyroYawRad;
-      return this.fused;
-    }
-
-    // Complementary filter: trust gyro short-term, magnetometer long-term
-    // Unwrap magnetometer angle difference relative to current fused heading
-    let diff = magnetometerHeadingRad - this.fused;
-    while (diff > Math.PI) diff -= 2 * Math.PI;
-    while (diff < -Math.PI) diff += 2 * Math.PI;
-
-    // ALPHA * gyro_prediction + (1-ALPHA) * magnetometer_correction
-    const gyroPredict = gyroYawRad;
-    const magCorrect = this.fused + diff;
-    this.fused = ALPHA * gyroPredict + (1 - ALPHA) * magCorrect;
-    return this.fused;
+    this.heading = ((this.heading % TWO_PI) + TWO_PI) % TWO_PI;
+    return this.heading;
   }
 }
 
-/**
- * Compute heading (yaw) from magnetometer x/y in horizontal plane.
- * Returns radians, 0 = North.
- */
-export function magnetometerHeading(mx: number, my: number): number {
-  return Math.atan2(-mx, my);
+/** Wraps an angle to [-π, π]. */
+export function wrapAngle(rad: number): number {
+  return Math.atan2(Math.sin(rad), Math.cos(rad));
 }

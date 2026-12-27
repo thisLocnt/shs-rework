@@ -1,4 +1,4 @@
-import { ActivityType } from '@/types/session';
+import type { ActivityType } from '@/types/session';
 
 /**
  * Classifies current activity based on cadence (steps/min) + recent step rate.

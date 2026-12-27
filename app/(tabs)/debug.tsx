@@ -1,12 +1,11 @@
 import { View, Text, ScrollView, TouchableOpacity } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import * as FileSystem from 'expo-file-system/legacy';
-import * as Sharing from 'expo-sharing';
 import { utils, write } from 'xlsx';
+import { exportFile } from '@/services/exportFile';
 import { useTrackingStore } from '@/store/trackingStore';
 
 export default function DebugScreen() {
-  const { steps, trajectory, latestSample, chartBuffer } = useTrackingStore();
+  const { steps, totalSteps, totalDistanceM, trajectory, latestSample, chartBuffer } = useTrackingStore();
 
   async function exportXLSX() {
     if (steps.length === 0) return;
@@ -26,15 +25,12 @@ export default function DebugScreen() {
     const wb = utils.book_new();
     utils.book_append_sheet(wb, ws, 'Steps');
 
-    const uri = `${FileSystem.cacheDirectory}shs_export_${Date.now()}.xlsx`;
     const b64: string = write(wb, { type: 'base64' });
-    await FileSystem.writeAsStringAsync(uri, b64, {
-      encoding: FileSystem.EncodingType.Base64,
-    });
-
-    if (await Sharing.isAvailableAsync()) {
-      await Sharing.shareAsync(uri, { mimeType: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' });
-    }
+    await exportFile(
+      `shs_export_${Date.now()}.xlsx`,
+      b64,
+      'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+    );
   }
 
   const rawAccel = latestSample?.rawAccel;
@@ -65,14 +61,10 @@ export default function DebugScreen() {
         <View className="bg-surface rounded-xl p-4 mb-4">
           <Text className="text-muted text-xs mb-2">Buffer Stats</Text>
           <StatRow label="Buffer samples" value={String(chartBuffer.length)} />
-          <StatRow label="Total steps" value={String(steps.length)} />
+          <StatRow label="Total steps" value={String(totalSteps)} />
           <StatRow
             label="Total distance"
-            value={
-              steps.length > 0
-                ? `${steps.reduce((acc, s) => acc + s.stepLength, 0).toFixed(2)} m`
-                : '—'
-            }
+            value={totalSteps > 0 ? `${totalDistanceM.toFixed(2)} m` : '—'}
           />
           <StatRow
             label="Latest step length"

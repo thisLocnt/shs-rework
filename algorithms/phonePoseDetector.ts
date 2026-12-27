@@ -1,18 +1,16 @@
-import { Vec3 } from '@/types/sensors';
-import { PhonePose } from '@/types/session';
+import type { Vec3 } from '@/types/sensors';
+import type { PhonePose } from '@/types/session';
 
 /**
  * Detects phone position from gravity vector + accel magnitude variance.
  *
- * - HAND held flat / vertical: gravity mostly on Z (or Y), low pitch/roll variance
- * - POCKET: gravity tilted ~60-90°, mid variance
+ * - HAND: screen facing up, tilted less than 50°
+ * - POCKET: phone standing on an edge, tilted 50° or more
  * - SWINGING: high variance on horizontal axes (arm motion)
  * - UNKNOWN: insufficient data
  *
  * Uses last N gravity samples + accel magnitude variance.
  */
-
-const PI_2 = Math.PI / 2;
 
 export interface PoseInput {
   gravitySamples: Vec3[]; // last N gravity readings
@@ -34,19 +32,13 @@ export function detectPhonePose({ gravitySamples, accelMagVariance }: PoseInput)
   const gMag = Math.sqrt(avg.x ** 2 + avg.y ** 2 + avg.z ** 2);
   if (gMag < 0.1) return 'unknown';
 
-  // Pitch angle from gravity Z (how tilted forward/back)
-  const pitchAbs = Math.abs(Math.atan2(avg.y, avg.z));
-  // Roll angle from gravity X
-  const rollAbs = Math.abs(Math.atan2(avg.x, avg.z));
+  // Angle between the screen and the horizontal plane, 0 = lying flat
+  const tilt = Math.acos(Math.min(1, Math.abs(avg.z) / gMag));
 
   // Swinging: high variance in accel magnitude due to arm motion
   if (accelMagVariance > 5) return 'swinging';
 
-  // Pocket: phone tilted significantly (typical 50–90°), moderate variance
-  if (pitchAbs > (50 * Math.PI) / 180 || rollAbs > (50 * Math.PI) / 180) {
-    return 'pocket';
-  }
+  if (tilt > (50 * Math.PI) / 180) return 'pocket';
 
-  // Hand: relatively flat or vertical, low variance
   return 'hand';
 }

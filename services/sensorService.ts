@@ -1,14 +1,14 @@
-import { DeviceMotion, DeviceMotionMeasurement, Magnetometer, MagnetometerMeasurement } from 'expo-sensors';
-import { toGroundFrame, magnitude } from '@/algorithms/rotationMatrix';
+import { groundAxes, magnitude, toGroundFrame } from '@/algorithms/groundFrame';
 import { movingAverage, localVariance } from '@/algorithms/movingAverage';
-import { detectPeak } from '@/algorithms/stepDetection';
+import { StepDetector } from '@/algorithms/stepDetection';
 import { detectPhonePose } from '@/algorithms/phonePoseDetector';
 import { classifyActivity, computeCadence } from '@/algorithms/activityClassifier';
-import { HeadingFusion, magnetometerHeading } from '@/algorithms/headingFusion';
+import { HeadingFusion } from '@/algorithms/headingFusion';
+import { motionSource } from '@/services/motionSource';
+import type { MotionReading } from '@/types/motion';
 import { SensorSample, StepEvent, Vec3 } from '@/types/sensors';
 import { ActivityType, PhonePose } from '@/types/session';
 
-const SAMPLE_INTERVAL_MS = 20;
 const BUFFER_MAX = 300;
 const GRAVITY_BUFFER_MAX = 50;
 
@@ -16,9 +16,12 @@ export type SensorCallback = (sample: SensorSample) => void;
 export type StepCallback = (step: StepEvent) => void;
 export type ActivityCallback = (activity: ActivityType, pose: PhonePose, cadence: number) => void;
 
+// How long to wait for the first reading before saying there are no sensors
+const NO_SENSOR_TIMEOUT_MS = 2000;
+
 export class SensorService {
-  private motionSub: ReturnType<typeof DeviceMotion.addListener> | null = null;
-  private magSub: ReturnType<typeof Magnetometer.addListener> | null = null;
+  private stopMotion: (() => void) | null = null;
+  private noSensorTimer: ReturnType<typeof setTimeout> | undefined;
 
   private accelBuffer: number[] = [];
   private gravityBuffer: Vec3[] = [];
@@ -30,7 +33,7 @@ export class SensorService {
   private posY = 0;
   private lastStepTs = 0;
   private calibrationK = 1.0;
-  private magHeading: number | null = null;
+  private stepDetector = new StepDetector();
   private fusion = new HeadingFusion();
 
   private onSample: SensorCallback | null = null;
@@ -42,31 +45,37 @@ export class SensorService {
     this.calibrationK = k;
   }
 
-  async requestPermissions(): Promise<boolean> {
-    const motion = await DeviceMotion.requestPermissionsAsync();
-    return motion.granted;
+  get isRunning(): boolean {
+    return this.stopMotion !== null;
   }
 
-  async start(onSample: SensorCallback, onStep: StepCallback, onActivity: ActivityCallback) {
+  requestPermissions(): Promise<boolean> {
+    return motionSource.requestPermission();
+  }
+
+  start(
+    onSample: SensorCallback,
+    onStep: StepCallback,
+    onActivity: ActivityCallback,
+    onNoSensor: () => void,
+  ) {
+    this.stop();
     this.onSample = onSample;
     this.onStep = onStep;
     this.onActivity = onActivity;
     this.reset();
 
-    DeviceMotion.setUpdateInterval(SAMPLE_INTERVAL_MS);
-    this.motionSub = DeviceMotion.addListener(this.handleMotion);
-
-    if (await Magnetometer.isAvailableAsync()) {
-      Magnetometer.setUpdateInterval(SAMPLE_INTERVAL_MS * 2);
-      this.magSub = Magnetometer.addListener(this.handleMag);
-    }
+    this.noSensorTimer = setTimeout(() => {
+      this.stop();
+      onNoSensor();
+    }, NO_SENSOR_TIMEOUT_MS);
+    this.stopMotion = motionSource.start(this.handleMotion);
   }
 
   stop() {
-    this.motionSub?.remove();
-    this.magSub?.remove();
-    this.motionSub = null;
-    this.magSub = null;
+    clearTimeout(this.noSensorTimer);
+    this.stopMotion?.();
+    this.stopMotion = null;
   }
 
   reset() {
@@ -78,51 +87,33 @@ export class SensorService {
     this.posX = 0;
     this.posY = 0;
     this.lastStepTs = 0;
-    this.magHeading = null;
+    this.stepDetector.reset();
     this.fusion.reset();
     this.activityCheckCounter = 0;
   }
 
-  private handleMag = (data: MagnetometerMeasurement) => {
-    this.magHeading = magnetometerHeading(data.x, data.y);
-  };
+  private handleMotion = ({ acceleration, down, yaw, compass }: MotionReading) => {
+    clearTimeout(this.noSensorTimer);
+    const axes = groundAxes(down);
+    if (!axes) return;
 
-  private handleMotion = (data: DeviceMotionMeasurement) => {
-    const { acceleration, accelerationIncludingGravity, rotation } = data;
-    if (!acceleration || !rotation) return;
+    const heading = this.fusion.update(yaw, compass);
 
-    const beta = rotation.beta ?? 0;
-    const gamma = rotation.gamma ?? 0;
-    const gyroYaw = ((rotation.alpha ?? 0) * Math.PI) / 180;
-
-    // Heading fusion: gyro + magnetometer
-    const heading = this.fusion.update(gyroYaw, this.magHeading);
-
-    const groundAccel = toGroundFrame(acceleration, beta, gamma);
+    const groundAccel = toGroundFrame(acceleration, axes);
     const mag = magnitude(groundAccel);
 
     // Bounded circular buffer
     this.accelBuffer.push(mag);
     if (this.accelBuffer.length > BUFFER_MAX) this.accelBuffer.shift();
 
-    if (accelerationIncludingGravity) {
-      this.gravityBuffer.push(accelerationIncludingGravity);
-      if (this.gravityBuffer.length > GRAVITY_BUFFER_MAX) this.gravityBuffer.shift();
-    }
+    this.gravityBuffer.push(down);
+    if (this.gravityBuffer.length > GRAVITY_BUFFER_MAX) this.gravityBuffer.shift();
 
     const filtered = movingAverage(this.accelBuffer);
     const variance = localVariance(this.accelBuffer);
 
     const now = Date.now();
-    const stepFreq = this.lastStepTs > 0 ? 1000 / (now - this.lastStepTs) : 1.5;
-
-    const peak = detectPeak(
-      this.accelBuffer,
-      heading,
-      variance,
-      this.calibrationK,
-      stepFreq,
-    );
+    const step = this.stepDetector.push(groundAccel.z, now, this.calibrationK);
 
     const sample: SensorSample = {
       timestamp: now,
@@ -133,22 +124,22 @@ export class SensorService {
     };
     this.onSample?.(sample);
 
-    if (peak) {
+    if (step) {
       this.stepCount++;
-      this.posX += peak.stepLength * Math.cos(heading);
-      this.posY += peak.stepLength * Math.sin(heading);
-      this.lastStepTs = now;
-      this.stepTimestamps.push(now);
+      this.posX += step.stepLength * Math.sin(heading); // east
+      this.posY += step.stepLength * Math.cos(heading); // north
+      this.lastStepTs = step.timestamp;
+      this.stepTimestamps.push(step.timestamp);
       this.stepHeadings.push(heading);
       if (this.stepTimestamps.length > 20) this.stepTimestamps.shift();
       if (this.stepHeadings.length > 20) this.stepHeadings.shift();
 
       this.onStep?.({
         index: this.stepCount,
-        timestamp: now,
+        timestamp: step.timestamp,
         heading,
-        stepLength: peak.stepLength,
-        variance: peak.variance,
+        stepLength: step.stepLength,
+        variance: step.variance,
         x: this.posX,
         y: this.posY,
       });

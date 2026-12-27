@@ -1,9 +1,9 @@
-import { View, Text, ScrollView, TouchableOpacity, Alert, useWindowDimensions, Modal } from 'react-native';
+import { View, Text, ScrollView, TouchableOpacity, useWindowDimensions, Modal } from 'react-native';
 import { useEffect, useState, useCallback } from 'react';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useFocusEffect } from 'expo-router';
-import * as FileSystem from 'expo-file-system/legacy';
-import * as Sharing from 'expo-sharing';
+import { confirmDestructive } from '@/services/dialog';
+import { exportFile } from '@/services/exportFile';
 import { storageService } from '@/services/storageService';
 import { TrajectoryMap } from '@/components/TrajectoryMap';
 import { Session, SessionSummary } from '@/types/session';
@@ -32,17 +32,10 @@ export default function SessionsScreen() {
   }
 
   function confirmDelete(id: string, name: string) {
-    Alert.alert('Delete session?', name, [
-      { text: 'Cancel', style: 'cancel' },
-      {
-        text: 'Delete',
-        style: 'destructive',
-        onPress: () => {
-          storageService.deleteSession(id);
-          refresh();
-        },
-      },
-    ]);
+    confirmDestructive('Delete session?', name, 'Delete', () => {
+      storageService.deleteSession(id);
+      refresh();
+    });
   }
 
   async function exportCSV(session: Session) {
@@ -55,11 +48,8 @@ export default function SessionsScreen() {
       .join('\n');
     const csv = header + rows;
 
-    const uri = `${FileSystem.cacheDirectory}${session.name.replace(/[^a-z0-9]/gi, '_')}.csv`;
-    await FileSystem.writeAsStringAsync(uri, csv);
-    if (await Sharing.isAvailableAsync()) {
-      await Sharing.shareAsync(uri, { mimeType: 'text/csv' });
-    }
+    // The rows hold ASCII only, so btoa is safe
+    await exportFile(`${session.name.replace(/[^a-z0-9]/gi, '_')}.csv`, btoa(csv), 'text/csv');
   }
 
   const mapSize = width - 32;

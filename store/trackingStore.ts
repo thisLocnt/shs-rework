@@ -11,7 +11,9 @@ interface TrackingState {
   sessionId: string | null;
   calibration: CalibrationState;
 
-  steps: StepEvent[];
+  steps: StepEvent[]; // most recent ones only
+  totalSteps: number;
+  totalDistanceM: number;
   trajectory: TrajectoryPoint[];
   chartBuffer: number[];
   latestSample: SensorSample | null;
@@ -34,6 +36,8 @@ export const useTrackingStore = create<TrackingState>((set, get) => ({
   sessionId: null,
   calibration: { k: 1.0, isCalibrated: false, distanceMeters: 0, stepCount: 0 },
   steps: [],
+  totalSteps: 0,
+  totalDistanceM: 0,
   trajectory: [],
   chartBuffer: [],
   latestSample: null,
@@ -70,16 +74,25 @@ export const useTrackingStore = create<TrackingState>((set, get) => ({
         if (duration > 0) cadence = ((recentTs.length - 1) / duration) * 60000;
       }
 
-      return { steps, trajectory: traj, cadenceSpm: cadence };
+      return {
+        steps,
+        totalSteps: s.totalSteps + 1,
+        totalDistanceM: s.totalDistanceM + event.stepLength,
+        trajectory: traj,
+        cadenceSpm: cadence,
+      };
     }),
 
   reset: () =>
     set({
       steps: [],
+      totalSteps: 0,
+      totalDistanceM: 0,
       trajectory: [],
       chartBuffer: [],
       latestSample: null,
       activity: 'standing',
+      phonePose: 'unknown',
       cadenceSpm: 0,
       sessionId: null,
     }),

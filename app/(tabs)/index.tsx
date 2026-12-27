@@ -1,7 +1,9 @@
-import { View, Text, ScrollView, TouchableOpacity, useWindowDimensions, Alert, TextInput, Modal } from 'react-native';
+import { View, Text, ScrollView, TouchableOpacity, useWindowDimensions, Platform, TextInput, Modal } from 'react-native';
 import { useEffect, useState } from 'react';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useTrackingStore } from '@/store/trackingStore';
+import { useScreenAwake } from '@/hooks/useScreenAwake';
+import { notify } from '@/services/dialog';
 import { sensorService } from '@/services/sensorService';
 import { sessionRecorder } from '@/services/sessionService';
 import { storageService } from '@/services/storageService';
@@ -14,6 +16,8 @@ export default function TrackScreen() {
     isTracking,
     calibration,
     steps,
+    totalSteps,
+    totalDistanceM,
     trajectory,
     latestSample,
     activity,
@@ -49,17 +53,23 @@ export default function TrackScreen() {
     sensorService.setCalibration(calibration.k);
   }, [calibration.k]);
 
+  useScreenAwake(isTracking);
+
   async function handleStart() {
+    if (sensorService.isRunning) {
+      notify('Calibration is running', 'Finish or cancel it before you start tracking.');
+      return;
+    }
     const granted = await sensorService.requestPermissions();
     if (!granted) {
-      Alert.alert('Permission denied', 'Motion sensors are required.');
+      notify('Permission denied', 'Motion sensors are required.');
       return;
     }
 
     reset();
     const sessionId = sessionRecorder.start();
 
-    await sensorService.start(
+    sensorService.start(
       (sample) => addSample(sample),
       (step) => {
         addStep(step);
@@ -70,12 +80,17 @@ export default function TrackScreen() {
         setPhonePose(pose);
         sessionRecorder.setActivity(act);
       },
+      () => {
+        setTracking(false);
+        notify('No motion sensors', 'Open this on a phone. In a browser, the address must start with https.');
+      },
     );
     setTracking(true, sessionId);
   }
 
   function handleStop() {
     sensorService.stop();
+    sessionRecorder.stop();
     setTracking(false);
     if (steps.length > 0) {
       setSessionName(`Session ${new Date().toLocaleString()}`);
@@ -85,14 +100,14 @@ export default function TrackScreen() {
 
   function handleSave() {
     if (!sessionName.trim()) {
-      Alert.alert('Name required', 'Please enter a session name.');
+      notify('Name required', 'Please enter a session name.');
       return;
     }
-    sessionRecorder.stop(sessionName.trim(), calibration.k);
+    sessionRecorder.save(sessionName.trim(), calibration.k);
     setSaveModalOpen(false);
     setSessionName('');
     reset();
-    Alert.alert('Saved', 'Session saved to library.');
+    notify('Saved', 'Session saved to library.');
   }
 
   function handleDiscard() {
@@ -102,7 +117,6 @@ export default function TrackScreen() {
   }
 
   const lastStep = steps[steps.length - 1];
-  const totalDistance = steps.reduce((acc, s) => acc + s.stepLength, 0);
   const mapSize = width - 32;
 
   return (
@@ -118,6 +132,14 @@ export default function TrackScreen() {
             </View>
           )}
         </View>
+
+        {Platform.OS === 'web' && isTracking && (
+          <View className="bg-yellow-900/40 border border-yellow-600 rounded-xl p-3 mb-4">
+            <Text className="text-yellow-400 text-sm">
+              Keep this page open. Browsers stop the sensors when you leave it or lock the screen.
+            </Text>
+          </View>
+        )}
 
         {!calibration.isCalibrated && (
           <View className="bg-yellow-900/40 border border-yellow-600 rounded-xl p-3 mb-4">
@@ -139,8 +161,8 @@ export default function TrackScreen() {
 
         {/* Stats */}
         <View className="flex-row flex-wrap gap-3 mb-6">
-          <StatCard label="Steps" value={String(steps.length)} />
-          <StatCard label="Distance" value={`${totalDistance.toFixed(1)}m`} />
+          <StatCard label="Steps" value={String(totalSteps)} />
+          <StatCard label="Distance" value={`${totalDistanceM.toFixed(1)}m`} />
           <StatCard label="Heading" value={lastStep ? `${((lastStep.heading * 180) / Math.PI).toFixed(0)}°` : '—'} />
           <StatCard label="Accel" value={latestSample ? latestSample.filteredAccelMag.toFixed(3) : '—'} />
         </View>
@@ -164,7 +186,7 @@ export default function TrackScreen() {
           <View className="bg-surface rounded-2xl p-6 w-full">
             <Text className="text-white text-lg font-bold mb-3">Save Session</Text>
             <Text className="text-muted text-sm mb-4">
-              {steps.length} steps · {totalDistance.toFixed(1)}m
+              {totalSteps} steps · {totalDistanceM.toFixed(1)}m
             </Text>
             <TextInput
               className="bg-background text-white rounded-xl px-4 py-3 mb-4"
