@@ -9,6 +9,7 @@ function generateId(): string {
 export class SessionRecorder {
   private id: string = '';
   private startedAt: number = 0;
+  private endedAt: number = 0;
   private steps: StepEvent[] = [];
   private segments: ActivitySegment[] = [];
   private currentActivity: ActivityType = 'standing';
@@ -47,26 +48,30 @@ export class SessionRecorder {
     this.currentSegmentStepStart = this.steps.length;
   }
 
-  stop(name: string, calibrationK: number): Session {
-    const endedAt = Date.now();
+  /** Ends the recording. Call it when tracking stops, before asking for a name. */
+  stop() {
+    this.endedAt = Date.now();
 
     // Close out final segment
     this.segments.push({
       type: this.currentActivity,
       startTs: this.currentSegmentStart,
-      endTs: endedAt,
+      endTs: this.endedAt,
       stepStart: this.currentSegmentStepStart,
       stepEnd: this.steps.length,
     });
+  }
 
+  /** Stores the stopped recording. */
+  save(name: string, calibrationK: number): Session {
     const totalDistance = this.steps.reduce((acc, s) => acc + s.stepLength, 0);
-    const duration = endedAt - this.startedAt;
+    const duration = this.endedAt - this.startedAt;
 
     const session: Session = {
       id: this.id,
       name,
       startedAt: this.startedAt,
-      endedAt,
+      endedAt: this.endedAt,
       durationMs: duration,
       steps: this.steps,
       segments: this.segments,
@@ -82,10 +87,9 @@ export class SessionRecorder {
   }
 
   private computeMaxCadence(): number {
-    if (this.steps.length < 2) return 0;
     const WINDOW = 8;
     let max = 0;
-    for (let i = WINDOW; i < this.steps.length; i++) {
+    for (let i = WINDOW; i <= this.steps.length; i++) {
       const window = this.steps.slice(i - WINDOW, i);
       const duration = window[WINDOW - 1].timestamp - window[0].timestamp;
       if (duration <= 0) continue;
