@@ -1,4 +1,5 @@
 import { DeviceMotion, DeviceMotionMeasurement, Magnetometer, MagnetometerMeasurement } from 'expo-sensors';
+import { Platform } from 'react-native';
 import { compassHeading, groundAxes, magnitude, subtract, toGroundFrame } from '@/algorithms/groundFrame';
 import { movingAverage, localVariance } from '@/algorithms/movingAverage';
 import { StepDetector } from '@/algorithms/stepDetection';
@@ -15,6 +16,9 @@ const GRAVITY_BUFFER_MAX = 50;
 export type SensorCallback = (sample: SensorSample) => void;
 export type StepCallback = (step: StepEvent) => void;
 export type ActivityCallback = (activity: ActivityType, pose: PhonePose, cadence: number) => void;
+
+// expo-sensors 15 cannot subscribe to device motion in a browser
+export const SENSORS_SUPPORTED = Platform.OS !== 'web';
 
 export class SensorService {
   private motionSub: ReturnType<typeof DeviceMotion.addListener> | null = null;

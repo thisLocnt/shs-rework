@@ -2,7 +2,7 @@ import { View, Text, ScrollView, TouchableOpacity, useWindowDimensions, Alert, T
 import { useEffect, useState } from 'react';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useTrackingStore } from '@/store/trackingStore';
-import { sensorService } from '@/services/sensorService';
+import { SENSORS_SUPPORTED, sensorService } from '@/services/sensorService';
 import { sessionRecorder } from '@/services/sessionService';
 import { storageService } from '@/services/storageService';
 import { TrajectoryMap } from '@/components/TrajectoryMap';
@@ -121,7 +121,15 @@ export default function TrackScreen() {
           )}
         </View>
 
-        {!calibration.isCalibrated && (
+        {!SENSORS_SUPPORTED && (
+          <View className="bg-yellow-900/40 border border-yellow-600 rounded-xl p-3 mb-4">
+            <Text className="text-yellow-400 text-sm">
+              Browser preview: motion sensors only work in the phone app.
+            </Text>
+          </View>
+        )}
+
+        {SENSORS_SUPPORTED && !calibration.isCalibrated && (
           <View className="bg-yellow-900/40 border border-yellow-600 rounded-xl p-3 mb-4">
             <Text className="text-yellow-400 text-sm">
               Not calibrated yet — using default k=1.0. Go to Calibrate tab.
@@ -152,7 +160,8 @@ export default function TrackScreen() {
       <View className="px-4 pb-6">
         <TouchableOpacity
           onPress={isTracking ? handleStop : handleStart}
-          className={`rounded-2xl py-4 items-center ${isTracking ? 'bg-red-600' : 'bg-primary'}`}
+          disabled={!SENSORS_SUPPORTED}
+          className={`rounded-2xl py-4 items-center ${isTracking ? 'bg-red-600' : 'bg-primary'} ${SENSORS_SUPPORTED ? '' : 'opacity-40'}`}
         >
           <Text className="text-white font-bold text-lg">
             {isTracking ? 'Stop & Save' : 'Start Tracking'}
