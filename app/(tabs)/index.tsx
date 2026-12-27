@@ -1,6 +1,5 @@
-import { View, Text, ScrollView, TouchableOpacity, useWindowDimensions, Platform, TextInput, Modal } from 'react-native';
+import { View, Text, Platform, TextInput, Modal } from 'react-native';
 import { useEffect, useState } from 'react';
-import { SafeAreaView } from 'react-native-safe-area-context';
 import { useTrackingStore } from '@/store/trackingStore';
 import { useScreenAwake } from '@/hooks/useScreenAwake';
 import { notify } from '@/services/dialog';
@@ -9,9 +8,17 @@ import { sessionRecorder } from '@/services/sessionService';
 import { storageService } from '@/services/storageService';
 import { TrajectoryMap } from '@/components/TrajectoryMap';
 import { CadenceMeter } from '@/components/CadenceMeter';
+import { Notice } from '@/components/Notice';
+import { PixelBox } from '@/components/PixelBox';
+import { PixelButton } from '@/components/PixelButton';
+import { Screen, useContentWidth } from '@/components/Screen';
+import { StatCard } from '@/components/Stat';
+import colors from '@/theme/colors';
+
+const COMPASS = ['N', 'NE', 'E', 'SE', 'S', 'SW', 'W', 'NW'];
 
 export default function TrackScreen() {
-  const { width } = useWindowDimensions();
+  const mapSize = useContentWidth();
   const {
     isTracking,
     calibration,
@@ -117,110 +124,83 @@ export default function TrackScreen() {
   }
 
   const lastStep = steps[steps.length - 1];
-  const mapSize = width - 32;
 
   return (
-    <SafeAreaView className="flex-1 bg-background">
-      <ScrollView className="flex-1 px-4 pt-6">
-        <View className="flex-row items-center justify-between mb-4">
-          <Text className="text-white text-2xl font-bold">Track</Text>
-          {phonePose !== 'unknown' && (
-            <View className="bg-surface px-3 py-1 rounded-full">
-              <Text className="text-muted text-xs">
-                📱 {phonePose.charAt(0).toUpperCase() + phonePose.slice(1)}
-              </Text>
-            </View>
-          )}
-        </View>
-
-        {Platform.OS === 'web' && isTracking && (
-          <View className="bg-yellow-900/40 border border-yellow-600 rounded-xl p-3 mb-4">
-            <Text className="text-yellow-400 text-sm">
-              Keep this page open. Browsers stop the sensors when you leave it or lock the screen.
+    <Screen
+      scene="meadow"
+      title="Track"
+      aside={
+        phonePose !== 'unknown' && (
+          <PixelBox className="px-2 pb-1">
+            <Text className="font-body text-xl leading-6 text-ink">
+              Phone: {phonePose}
             </Text>
-          </View>
-        )}
-
-        {!calibration.isCalibrated && (
-          <View className="bg-yellow-900/40 border border-yellow-600 rounded-xl p-3 mb-4">
-            <Text className="text-yellow-400 text-sm">
-              Not calibrated yet — using default k=1.0. Go to Calibrate tab.
-            </Text>
-          </View>
-        )}
-
-        {/* Activity + Cadence */}
-        <View className="mb-4">
-          <CadenceMeter cadenceSpm={cadenceSpm} activity={activity} />
-        </View>
-
-        {/* Trajectory map */}
-        <View className="mb-4">
-          <TrajectoryMap points={trajectory} width={mapSize} height={mapSize} />
-        </View>
-
-        {/* Stats */}
-        <View className="flex-row flex-wrap gap-3 mb-6">
-          <StatCard label="Steps" value={String(totalSteps)} />
-          <StatCard label="Distance" value={`${totalDistanceM.toFixed(1)}m`} />
-          <StatCard label="Heading" value={lastStep ? `${((lastStep.heading * 180) / Math.PI).toFixed(0)}°` : '—'} />
-          <StatCard label="Accel" value={latestSample ? latestSample.filteredAccelMag.toFixed(3) : '—'} />
-        </View>
-      </ScrollView>
-
-      {/* Controls */}
-      <View className="px-4 pb-6">
-        <TouchableOpacity
+          </PixelBox>
+        )
+      }
+      footer={
+        <PixelButton
+          title={isTracking ? 'Stop & Save' : 'Start Tracking'}
           onPress={isTracking ? handleStop : handleStart}
-          className={`rounded-2xl py-4 items-center ${isTracking ? 'bg-red-600' : 'bg-primary'}`}
-        >
-          <Text className="text-white font-bold text-lg">
-            {isTracking ? 'Stop & Save' : 'Start Tracking'}
-          </Text>
-        </TouchableOpacity>
+          look={isTracking ? 'primary' : 'go'}
+        />
+      }
+    >
+      {Platform.OS === 'web' && isTracking && (
+        <Notice>Keep this page open and the screen on, or the sensors stop.</Notice>
+      )}
+      {!calibration.isCalibrated && (
+        <Notice>Not calibrated yet, so distances are rough. Open Calibrate to fix that.</Notice>
+      )}
+
+      <CadenceMeter cadenceSpm={cadenceSpm} activity={activity} steps={totalSteps} />
+
+      <TrajectoryMap
+        points={trajectory}
+        width={mapSize}
+        height={mapSize}
+        moving={isTracking && activity !== 'standing'}
+      />
+
+      <View className="flex-row flex-wrap gap-3">
+        <StatCard label="Steps" value={String(totalSteps)} />
+        <StatCard label="Distance" value={`${totalDistanceM.toFixed(1)}m`} />
+        <StatCard label="Heading" value={lastStep ? formatHeading(lastStep.heading) : '-'} />
+        <StatCard label="Accel" value={latestSample ? latestSample.filteredAccelMag.toFixed(3) : '-'} />
       </View>
 
-      {/* Save modal */}
       <Modal visible={saveModalOpen} transparent animationType="fade">
-        <View className="flex-1 bg-black/70 items-center justify-center px-6">
-          <View className="bg-surface rounded-2xl p-6 w-full">
-            <Text className="text-white text-lg font-bold mb-3">Save Session</Text>
-            <Text className="text-muted text-sm mb-4">
-              {totalSteps} steps · {totalDistanceM.toFixed(1)}m
-            </Text>
-            <TextInput
-              className="bg-background text-white rounded-xl px-4 py-3 mb-4"
-              value={sessionName}
-              onChangeText={setSessionName}
-              placeholder="Session name"
-              placeholderTextColor="#6b7280"
-            />
-            <View className="flex-row gap-3">
-              <TouchableOpacity
-                onPress={handleDiscard}
-                className="flex-1 border border-white/20 rounded-xl py-3 items-center"
-              >
-                <Text className="text-muted">Discard</Text>
-              </TouchableOpacity>
-              <TouchableOpacity
-                onPress={handleSave}
-                className="flex-1 bg-primary rounded-xl py-3 items-center"
-              >
-                <Text className="text-white font-bold">Save</Text>
-              </TouchableOpacity>
-            </View>
+        <View className="flex-1 bg-ink/70 items-center justify-center px-4">
+          <View style={{ width: mapSize }}>
+            <PixelBox className="p-4 pb-5">
+              <Text className="font-display text-base text-ink mb-3">Save Session</Text>
+              <Text className="font-body text-xl text-muted mb-3">
+                {totalSteps} steps · {totalDistanceM.toFixed(1)}m
+              </Text>
+              <TextInput
+                className="bg-white text-ink font-body text-xl border-4 border-ink outline-none focus:border-sea px-3 py-2 mb-4"
+                value={sessionName}
+                onChangeText={setSessionName}
+                placeholder="Session name"
+                placeholderTextColor={colors.muted}
+              />
+              <View className="flex-row gap-3">
+                <View className="flex-1">
+                  <PixelButton title="Discard" look="plain" onPress={handleDiscard} />
+                </View>
+                <View className="flex-1">
+                  <PixelButton title="Save" look="go" onPress={handleSave} />
+                </View>
+              </View>
+            </PixelBox>
           </View>
         </View>
       </Modal>
-    </SafeAreaView>
+    </Screen>
   );
 }
 
-function StatCard({ label, value }: { label: string; value: string }) {
-  return (
-    <View className="bg-surface rounded-xl p-3 flex-1 min-w-[140px]">
-      <Text className="text-muted text-xs mb-1">{label}</Text>
-      <Text className="text-white text-xl font-mono font-bold">{value}</Text>
-    </View>
-  );
+function formatHeading(radians: number): string {
+  const degrees = Math.round((radians * 180) / Math.PI) % 360;
+  return `${degrees}°${COMPASS[Math.round(degrees / 45) % 8]}`;
 }

@@ -1,3 +1,5 @@
+const colors = require('./theme/colors');
+
 /** @type {import('tailwindcss').Config} */
 module.exports = {
   darkMode: 'class', // the web build crashes with the default, 'media'
@@ -8,12 +10,10 @@ module.exports = {
   presets: [require('nativewind/preset')],
   theme: {
     extend: {
-      colors: {
-        primary: '#6366f1',
-        secondary: '#22d3ee',
-        surface: '#1e1e2e',
-        background: '#0f0f1a',
-        muted: '#6b7280',
+      colors,
+      fontFamily: {
+        display: ['PressStart2P'], // titles and numbers, no Vietnamese letters
+        body: ['VT323'], // everything else, covers Vietnamese
       },
     },
   },

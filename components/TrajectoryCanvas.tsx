@@ -1,22 +1,33 @@
-import { Canvas, Path, Skia, Circle, Group } from '@shopify/react-native-skia';
+import { Canvas, Path, Skia, Fill } from '@shopify/react-native-skia';
 import { View, Text } from 'react-native';
-import { useMemo } from 'react';
+import { memo, useMemo } from 'react';
 import { TrajectoryPoint } from '@/types/sensors';
+import colors from '@/theme/colors';
+import { flag } from '@/theme/sprites';
+import { PixelSprite } from './PixelSprite';
+import { Raccoon } from './Raccoon';
 
 export interface TrajectoryMapProps {
   points: TrajectoryPoint[];
   width: number;
   height: number;
-  showGrid?: boolean;
+  moving?: boolean;
 }
 
-const PADDING = 24;
+const BORDER = 4;
+const PADDING = 36;
+const CELL = 4;
+const TILE = CELL * 8;
+const SCALE_BARS_M = [0.5, 1, 2, 5, 10, 20, 50, 100, 200, 500, 1000];
 
-export function TrajectoryCanvas({ points, width, height, showGrid = true }: TrajectoryMapProps) {
-  const { path, startPos, currentPos, bounds, scale } = useMemo(() => {
-    if (points.length === 0) {
-      return { path: null, startPos: null, currentPos: null, bounds: null, scale: 1 };
-    }
+/** The walk as a dirt trail across a meadow, north up. */
+export const TrajectoryCanvas = memo(function TrajectoryCanvas({ points, moving = false, ...outer }: TrajectoryMapProps) {
+  const width = outer.width - BORDER * 2;
+  const height = outer.height - BORDER * 2;
+  const meadow = useMemo(() => drawMeadow(width, height), [width, height]);
+
+  const walk = useMemo(() => {
+    if (points.length === 0) return null;
 
     const xs = points.map((p) => p.x);
     const ys = points.map((p) => p.y);
@@ -24,101 +35,124 @@ export function TrajectoryCanvas({ points, width, height, showGrid = true }: Tra
     const maxX = Math.max(...xs, 0);
     const minY = Math.min(...ys, 0);
     const maxY = Math.max(...ys, 0);
+    const rangeX = maxX - minX;
+    const rangeY = maxY - minY;
+    const scale = Math.min((width - PADDING * 2) / Math.max(rangeX, 1), (height - PADDING * 2) / Math.max(rangeY, 1));
 
-    const rangeX = Math.max(maxX - minX, 1);
-    const rangeY = Math.max(maxY - minY, 1);
-    const canvasW = width - PADDING * 2;
-    const canvasH = height - PADDING * 2;
-    const computedScale = Math.min(canvasW / rangeX, canvasH / rangeY);
+    const screen = points.map((p) => ({
+      x: width / 2 + (p.x - (minX + maxX) / 2) * scale,
+      y: height / 2 - (p.y - (minY + maxY) / 2) * scale, // flip Y for screen coords
+    }));
 
-    const project = (p: TrajectoryPoint) => ({
-      x: PADDING + (p.x - minX) * computedScale,
-      y: PADDING + canvasH - (p.y - minY) * computedScale, // flip Y for screen coords
-    });
-
-    const skPath = Skia.Path.Make();
-    const firstPt = project(points[0]);
-    skPath.moveTo(firstPt.x, firstPt.y);
-    points.slice(1).forEach((p) => {
-      const { x, y } = project(p);
-      skPath.lineTo(x, y);
-    });
-
-    const last = points[points.length - 1];
+    const barM = SCALE_BARS_M.filter((m) => m * scale <= width / 3).pop() ?? SCALE_BARS_M[0];
     return {
-      path: skPath,
-      startPos: firstPt,
-      currentPos: project(last),
-      bounds: { minX, maxX, minY, maxY },
-      scale: computedScale,
+      trail: drawTrail(screen),
+      start: screen[0],
+      current: screen[screen.length - 1],
+      size: `${rangeX.toFixed(1)}m × ${rangeY.toFixed(1)}m`,
+      bar: { label: `${barM}m`, width: barM * scale },
     };
   }, [points, width, height]);
 
   return (
-    <View style={{ width, height }} className="bg-surface rounded-2xl overflow-hidden">
-      <Canvas style={{ flex: 1 }}>
-        {/* Grid */}
-        {showGrid && (
-          <Group>
-            {Array.from({ length: 5 }).map((_, i) => {
-              const x = PADDING + (i * (width - PADDING * 2)) / 4;
-              const y = PADDING + (i * (height - PADDING * 2)) / 4;
-              const gridX = Skia.Path.Make();
-              gridX.moveTo(x, PADDING);
-              gridX.lineTo(x, height - PADDING);
-              const gridY = Skia.Path.Make();
-              gridY.moveTo(PADDING, y);
-              gridY.lineTo(width - PADDING, y);
-              return (
-                <Group key={i}>
-                  <Path path={gridX} color="#2d2d3f" style="stroke" strokeWidth={0.5} />
-                  <Path path={gridY} color="#2d2d3f" style="stroke" strokeWidth={0.5} />
-                </Group>
-              );
-            })}
-          </Group>
-        )}
-
-        {/* Trajectory */}
-        {path && (
-          <Path
-            path={path}
-            color="#6366f1"
-            style="stroke"
-            strokeWidth={3}
-            strokeCap="round"
-            strokeJoin="round"
-          />
-        )}
-
-        {/* Start marker — cyan dot at first recorded point */}
-        {startPos && (
-          <Circle cx={startPos.x} cy={startPos.y} r={6} color="#22d3ee" />
-        )}
-
-        {/* Current position */}
-        {currentPos && (
-          <Group>
-            <Circle cx={currentPos.x} cy={currentPos.y} r={10} color="#6366f1" opacity={0.3} />
-            <Circle cx={currentPos.x} cy={currentPos.y} r={5} color="#6366f1" />
-          </Group>
-        )}
+    <View style={{ ...outer, borderWidth: BORDER }} className="overflow-hidden border-ink">
+      <Canvas style={{ width, height }}>
+        <Fill color={colors.grass} />
+        <Path path={meadow.tiles} color="#86c963" />
+        <Path path={meadow.tufts} color={colors.grassDark} />
+        <Path path={meadow.petals} color="#ffffff" />
+        <Path path={meadow.hearts} color={colors.sun} />
+        {walk && <Path path={walk.trail.edge} color={colors.sandDark} />}
+        {walk && <Path path={walk.trail.path} color={colors.sand} />}
       </Canvas>
 
-      {/* Scale legend */}
-      {bounds && (
-        <View className="absolute bottom-2 right-3">
-          <Text className="text-muted text-xs font-mono">
-            {(bounds.maxX - bounds.minX).toFixed(1)}m × {(bounds.maxY - bounds.minY).toFixed(1)}m
-          </Text>
-        </View>
+      {walk && (
+        <>
+          <View className="absolute" style={{ left: walk.start.x - 6, top: walk.start.y - 32 }}>
+            <PixelSprite sprite={flag} pixel={3} />
+          </View>
+          {/* The feet stand on the current position */}
+          <View className="absolute" style={{ left: walk.current.x - 20, top: walk.current.y - 34 }}>
+            <Raccoon steps={points.length} moving={moving} />
+          </View>
+          <View className="absolute bottom-1 left-2">
+            <Text className="font-body text-lg leading-5 text-ink">{walk.bar.label}</Text>
+            <View className="h-2 border-ink border-b-4 border-x-4" style={{ width: walk.bar.width }} />
+          </View>
+          <Text className="absolute bottom-0 right-2 font-body text-lg text-ink">{walk.size}</Text>
+        </>
       )}
 
-      {points.length === 0 && (
-        <View className="absolute inset-0 items-center justify-center">
-          <Text className="text-muted text-sm">No trajectory data yet</Text>
+      <View className="absolute top-1 right-2 items-center">
+        <Text className="font-display text-xs text-ink">N</Text>
+        <View className="w-1 h-1 bg-ink" />
+        <View className="w-3 h-1 bg-ink" />
+        <View className="w-5 h-1 bg-ink" />
+        <View className="w-1 h-2 bg-ink" />
+      </View>
+
+      {!walk && (
+        <View className="absolute inset-0 items-center justify-center gap-3">
+          <Raccoon pixel={4} />
+          <Text className="font-body text-xl text-ink">Take a step to start the trail</Text>
         </View>
       )}
     </View>
   );
+});
+
+function addCell(path: ReturnType<typeof Skia.Path.Make>, x: number, y: number) {
+  path.addRect(Skia.XYWHRect(x * CELL, y * CELL, CELL, CELL));
+}
+
+/** Two shades of grass with tufts and flowers. The same size always looks the same. */
+function drawMeadow(width: number, height: number) {
+  const tiles = Skia.Path.Make();
+  const tufts = Skia.Path.Make();
+  const petals = Skia.Path.Make();
+  const hearts = Skia.Path.Make();
+
+  for (let row = 0; row * TILE < height; row++) {
+    for (let col = 0; col * TILE < width; col++) {
+      if ((row + col) % 2) tiles.addRect(Skia.XYWHRect(col * TILE, row * TILE, TILE, TILE));
+      const pick = (col * 7 + row * 13 + col * row * 5) % 11;
+      const x = col * 8 + 1 + (pick % 4);
+      const y = row * 8 + 2 + (pick % 3);
+      if (pick === 3) {
+        for (const [dx, dy] of [[1, 0], [0, 1], [2, 1], [1, 2]]) addCell(petals, x + dx, y + dy);
+        addCell(hearts, x + 1, y + 1);
+      } else if (pick % 3 === 1) {
+        for (const [dx, dy] of [[0, 0], [2, 0], [1, 1]]) addCell(tufts, x + dx, y + dy);
+      }
+    }
+  }
+  return { tiles, tufts, petals, hearts };
+}
+
+/** Snaps the walk to the pixel grid: a trail three cells wide with a darker edge. */
+function drawTrail(screen: { x: number; y: number }[]) {
+  const middle = new Map<string, [number, number]>();
+  const visit = (x: number, y: number) => {
+    const cell: [number, number] = [Math.floor(x / CELL), Math.floor(y / CELL)];
+    middle.set(cell.join(), cell);
+  };
+
+  visit(screen[0].x, screen[0].y);
+  for (let i = 1; i < screen.length; i++) {
+    const from = screen[i - 1];
+    const to = screen[i];
+    const count = Math.ceil(Math.max(Math.abs(to.x - from.x), Math.abs(to.y - from.y)) / CELL);
+    for (let j = 1; j <= count; j++) {
+      visit(from.x + ((to.x - from.x) * j) / count, from.y + ((to.y - from.y) * j) / count);
+    }
+  }
+
+  const edge = Skia.Path.Make();
+  const path = Skia.Path.Make();
+  for (const [x, y] of middle.values()) {
+    edge.addRect(Skia.XYWHRect((x - 2) * CELL, (y - 1) * CELL, CELL * 5, CELL * 3));
+    edge.addRect(Skia.XYWHRect((x - 1) * CELL, (y - 2) * CELL, CELL * 3, CELL * 5));
+    path.addRect(Skia.XYWHRect((x - 1) * CELL, (y - 1) * CELL, CELL * 3, CELL * 3));
+  }
+  return { edge, path };
 }

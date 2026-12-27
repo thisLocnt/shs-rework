@@ -1,15 +1,19 @@
-import { View, Text, ScrollView, TouchableOpacity, useWindowDimensions, Modal } from 'react-native';
-import { useEffect, useState, useCallback } from 'react';
-import { SafeAreaView } from 'react-native-safe-area-context';
+import { View, Text, Pressable, Modal } from 'react-native';
+import { useEffect, useMemo, useState, useCallback } from 'react';
 import { useFocusEffect } from 'expo-router';
 import { confirmDestructive } from '@/services/dialog';
 import { exportFile } from '@/services/exportFile';
 import { storageService } from '@/services/storageService';
+import { PixelBox } from '@/components/PixelBox';
+import { PixelButton } from '@/components/PixelButton';
+import { Raccoon } from '@/components/Raccoon';
+import { Screen, useContentWidth } from '@/components/Screen';
+import { Stat } from '@/components/Stat';
 import { TrajectoryMap } from '@/components/TrajectoryMap';
 import { Session, SessionSummary } from '@/types/session';
 
 export default function SessionsScreen() {
-  const { width } = useWindowDimensions();
+  const mapSize = useContentWidth();
   const [sessions, setSessions] = useState<SessionSummary[]>([]);
   const [selected, setSelected] = useState<Session | null>(null);
 
@@ -52,107 +56,89 @@ export default function SessionsScreen() {
     await exportFile(`${session.name.replace(/[^a-z0-9]/gi, '_')}.csv`, btoa(csv), 'text/csv');
   }
 
-  const mapSize = width - 32;
+  const selectedPoints = useMemo(
+    () => selected?.steps.map((s) => ({ step: s.index, x: s.x, y: s.y })) ?? [],
+    [selected],
+  );
 
   return (
-    <SafeAreaView className="flex-1 bg-background">
-      <ScrollView className="flex-1 px-4 pt-6">
-        <Text className="text-white text-2xl font-bold mb-6">Sessions</Text>
+    <Screen scene="sunset" title="Sessions">
+      {sessions.length === 0 && (
+        <PixelBox className="p-6 items-center gap-3">
+          <Raccoon pixel={4} />
+          <Text className="font-body text-2xl text-ink">No sessions yet</Text>
+          <Text className="font-body text-xl text-muted text-center">Save a walk in Track and it shows up here.</Text>
+        </PixelBox>
+      )}
 
-        {sessions.length === 0 && (
-          <View className="bg-surface rounded-xl p-8 items-center">
-            <Text className="text-muted text-base">No sessions yet</Text>
-            <Text className="text-muted text-xs mt-1">Start tracking to record one</Text>
-          </View>
-        )}
-
-        {sessions.map((s) => (
-          <TouchableOpacity
-            key={s.id}
-            onPress={() => openSession(s.id)}
-            onLongPress={() => confirmDelete(s.id, s.name)}
-            className="bg-surface rounded-xl p-4 mb-3"
-          >
-            <Text className="text-white font-semibold mb-1" numberOfLines={1}>
+      {sessions.map((s) => (
+        <Pressable key={s.id} onPress={() => openSession(s.id)} onLongPress={() => confirmDelete(s.id, s.name)}>
+          <PixelBox className="px-3 pt-2 pb-4">
+            <Text className="font-body text-2xl text-ink" numberOfLines={1}>
               {s.name}
             </Text>
-            <Text className="text-muted text-xs mb-2">
+            <Text className="font-body text-lg leading-5 text-muted mb-2">
               {new Date(s.startedAt).toLocaleString()}
             </Text>
-            <View className="flex-row gap-4">
+            <View className="flex-row justify-between">
               <Stat label="Steps" value={String(s.totalSteps)} />
               <Stat label="Distance" value={`${s.totalDistanceM.toFixed(1)}m`} />
               <Stat label="Duration" value={formatDuration(s.durationMs)} />
               <Stat label="Cadence" value={`${s.avgCadenceSpm.toFixed(0)} spm`} />
             </View>
-          </TouchableOpacity>
-        ))}
-      </ScrollView>
+          </PixelBox>
+        </Pressable>
+      ))}
+      {sessions.length > 0 && (
+        <Text className="font-body text-xl text-ink text-center">Hold a session to delete it.</Text>
+      )}
 
-      {/* Session detail modal */}
-      <Modal visible={!!selected} animationType="slide" presentationStyle="pageSheet" onRequestClose={() => setSelected(null)}>
+      <Modal visible={!!selected} animationType="slide" onRequestClose={() => setSelected(null)}>
         {selected && (
-          <SafeAreaView className="flex-1 bg-background">
-            <ScrollView className="flex-1 px-4 pt-2">
-              <View className="flex-row justify-between items-center mb-4">
-                <Text className="text-white text-xl font-bold flex-1" numberOfLines={1}>
-                  {selected.name}
-                </Text>
-                <TouchableOpacity onPress={() => setSelected(null)}>
-                  <Text className="text-primary text-base">Close</Text>
-                </TouchableOpacity>
-              </View>
+          <Screen
+            scene="sunset"
+            title="Session"
+            aside={<PixelButton title="Close" look="plain" onPress={() => setSelected(null)} />}
+            footer={<PixelButton title="Export CSV" onPress={() => exportCSV(selected)} />}
+          >
+            <Text className="font-body text-2xl text-ink">{selected.name}</Text>
+            <TrajectoryMap points={selectedPoints} width={mapSize} height={mapSize} />
 
-              <View className="mb-4">
-                <TrajectoryMap
-                  points={selected.steps.map((s) => ({ step: s.index, x: s.x, y: s.y }))}
-                  width={mapSize}
-                  height={mapSize}
-                />
-              </View>
+            <PixelBox className="flex-row flex-wrap gap-y-3 px-3 pt-2 pb-4">
+              {[
+                ['Steps', String(selected.totalSteps)],
+                ['Distance', `${selected.totalDistanceM.toFixed(1)}m`],
+                ['Duration', formatDuration(selected.durationMs)],
+                ['Avg cadence', `${selected.avgCadenceSpm.toFixed(0)} spm`],
+                ['Max cadence', `${selected.maxCadenceSpm.toFixed(0)} spm`],
+                ['Calibration k', selected.calibrationK.toFixed(3)],
+              ].map(([label, value]) => (
+                <View key={label} className="w-1/3">
+                  <Stat label={label} value={value} />
+                </View>
+              ))}
+            </PixelBox>
 
-              <View className="flex-row flex-wrap gap-3 mb-4">
-                <Stat label="Total steps" value={String(selected.totalSteps)} />
-                <Stat label="Distance" value={`${selected.totalDistanceM.toFixed(1)}m`} />
-                <Stat label="Duration" value={formatDuration(selected.durationMs)} />
-                <Stat label="Avg cadence" value={`${selected.avgCadenceSpm.toFixed(0)} spm`} />
-                <Stat label="Max cadence" value={`${selected.maxCadenceSpm.toFixed(0)} spm`} />
-                <Stat label="Calibration k" value={selected.calibrationK.toFixed(3)} />
-              </View>
-
-              <Text className="text-muted text-xs mb-2">Activity segments</Text>
-              <View className="bg-surface rounded-xl p-3 mb-4">
-                {selected.segments.map((seg, i) => (
-                  <View key={i} className="flex-row justify-between py-1">
-                    <Text className="text-white text-sm capitalize">{seg.type}</Text>
-                    <Text className="text-muted text-sm">
-                      {formatDuration(seg.endTs - seg.startTs)} · {seg.stepEnd - seg.stepStart} steps
-                    </Text>
-                  </View>
-                ))}
-              </View>
-
-              <TouchableOpacity
-                onPress={() => exportCSV(selected)}
-                className="bg-primary rounded-2xl py-4 items-center mb-4"
-              >
-                <Text className="text-white font-bold">Export CSV</Text>
-              </TouchableOpacity>
-            </ScrollView>
-          </SafeAreaView>
+            <PixelBox className="px-3 pt-2 pb-4">
+              <Text className="font-body text-xl text-muted">Activity</Text>
+              {selected.segments.map((seg, i) => (
+                <View key={i} className="flex-row justify-between">
+                  <Text className="font-body text-xl text-ink capitalize">{seg.type}</Text>
+                  <Text className="font-body text-xl text-ink">
+                    {formatDuration(seg.endTs - seg.startTs)} · {formatSteps(seg.stepEnd - seg.stepStart)}
+                  </Text>
+                </View>
+              ))}
+            </PixelBox>
+          </Screen>
         )}
       </Modal>
-    </SafeAreaView>
+    </Screen>
   );
 }
 
-function Stat({ label, value }: { label: string; value: string }) {
-  return (
-    <View>
-      <Text className="text-muted text-[10px]">{label}</Text>
-      <Text className="text-white font-mono text-sm font-semibold">{value}</Text>
-    </View>
-  );
+function formatSteps(count: number): string {
+  return `${count} ${count === 1 ? 'step' : 'steps'}`;
 }
 
 function formatDuration(ms: number): string {

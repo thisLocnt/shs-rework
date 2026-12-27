@@ -12,10 +12,13 @@
     "build:web": "setup-skia-web public && expo export --platform web"
   },
   "dependencies": {
+    "@expo-google-fonts/press-start-2p": "^0.4.1",
+    "@expo-google-fonts/vt323": "^0.4.1",
     "@shopify/react-native-skia": "2.2.12",
     "expo": "~54.0.33",
     "expo-dev-client": "~6.0.21",
     "expo-file-system": "~19.0.22",
+    "expo-font": "~14.0.11",
     "expo-keep-awake": "~15.0.8",
     "expo-linking": "~8.0.12",
     "expo-router": "~6.0.23",
