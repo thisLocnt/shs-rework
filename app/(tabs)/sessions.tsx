@@ -2,7 +2,7 @@ import { View, Text, ScrollView, TouchableOpacity, Alert, useWindowDimensions, M
 import { useEffect, useState, useCallback } from 'react';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useFocusEffect } from 'expo-router';
-import * as FileSystem from 'expo-file-system';
+import * as FileSystem from 'expo-file-system/legacy';
 import * as Sharing from 'expo-sharing';
 import { storageService } from '@/services/storageService';
 import { TrajectoryMap } from '@/components/TrajectoryMap';
