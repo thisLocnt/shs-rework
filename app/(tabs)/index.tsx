@@ -14,6 +14,8 @@ export default function TrackScreen() {
     isTracking,
     calibration,
     steps,
+    totalSteps,
+    totalDistanceM,
     trajectory,
     latestSample,
     activity,
@@ -76,6 +78,7 @@ export default function TrackScreen() {
 
   function handleStop() {
     sensorService.stop();
+    sessionRecorder.stop();
     setTracking(false);
     if (steps.length > 0) {
       setSessionName(`Session ${new Date().toLocaleString()}`);
@@ -88,7 +91,7 @@ export default function TrackScreen() {
       Alert.alert('Name required', 'Please enter a session name.');
       return;
     }
-    sessionRecorder.stop(sessionName.trim(), calibration.k);
+    sessionRecorder.save(sessionName.trim(), calibration.k);
     setSaveModalOpen(false);
     setSessionName('');
     reset();
@@ -102,7 +105,6 @@ export default function TrackScreen() {
   }
 
   const lastStep = steps[steps.length - 1];
-  const totalDistance = steps.reduce((acc, s) => acc + s.stepLength, 0);
   const mapSize = width - 32;
 
   return (
@@ -139,8 +141,8 @@ export default function TrackScreen() {
 
         {/* Stats */}
         <View className="flex-row flex-wrap gap-3 mb-6">
-          <StatCard label="Steps" value={String(steps.length)} />
-          <StatCard label="Distance" value={`${totalDistance.toFixed(1)}m`} />
+          <StatCard label="Steps" value={String(totalSteps)} />
+          <StatCard label="Distance" value={`${totalDistanceM.toFixed(1)}m`} />
           <StatCard label="Heading" value={lastStep ? `${((lastStep.heading * 180) / Math.PI).toFixed(0)}°` : '—'} />
           <StatCard label="Accel" value={latestSample ? latestSample.filteredAccelMag.toFixed(3) : '—'} />
         </View>
@@ -164,7 +166,7 @@ export default function TrackScreen() {
           <View className="bg-surface rounded-2xl p-6 w-full">
             <Text className="text-white text-lg font-bold mb-3">Save Session</Text>
             <Text className="text-muted text-sm mb-4">
-              {steps.length} steps · {totalDistance.toFixed(1)}m
+              {totalSteps} steps · {totalDistanceM.toFixed(1)}m
             </Text>
             <TextInput
               className="bg-background text-white rounded-xl px-4 py-3 mb-4"

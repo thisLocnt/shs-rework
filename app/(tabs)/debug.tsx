@@ -6,7 +6,7 @@ import { utils, write } from 'xlsx';
 import { useTrackingStore } from '@/store/trackingStore';
 
 export default function DebugScreen() {
-  const { steps, trajectory, latestSample, chartBuffer } = useTrackingStore();
+  const { steps, totalSteps, totalDistanceM, trajectory, latestSample, chartBuffer } = useTrackingStore();
 
   async function exportXLSX() {
     if (steps.length === 0) return;
@@ -65,14 +65,10 @@ export default function DebugScreen() {
         <View className="bg-surface rounded-xl p-4 mb-4">
           <Text className="text-muted text-xs mb-2">Buffer Stats</Text>
           <StatRow label="Buffer samples" value={String(chartBuffer.length)} />
-          <StatRow label="Total steps" value={String(steps.length)} />
+          <StatRow label="Total steps" value={String(totalSteps)} />
           <StatRow
             label="Total distance"
-            value={
-              steps.length > 0
-                ? `${steps.reduce((acc, s) => acc + s.stepLength, 0).toFixed(2)} m`
-                : '—'
-            }
+            value={totalSteps > 0 ? `${totalDistanceM.toFixed(2)} m` : '—'}
           />
           <StatRow
             label="Latest step length"
