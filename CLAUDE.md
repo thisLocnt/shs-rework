@@ -48,13 +48,12 @@ app/
   (tabs)/
     _layout.tsx            — tab bar
     index.tsx              — Track screen (live PDR)
-    map.tsx                — 2D trajectory map (current/replay)
     sessions.tsx           — List of recorded sessions
     calibrate.tsx          — Calibration workflow
     debug.tsx              — Raw sensor debug + export
 
 algorithms/
-  rotationMatrix.ts        — device → ground frame
+  groundFrame.ts           — up/forward/right từ gravity + la bàn bù nghiêng
   movingAverage.ts         — filter + variance
   stepDetection.ts         — peak detection + polynomial step length
   activityClassifier.ts    — walk/run/stand/turn classifier (cadence-based)
@@ -68,18 +67,17 @@ services/
 
 store/
   trackingStore.ts         — Live tracking state
-  sessionsStore.ts         — Saved sessions list
 
 components/
-  TrajectoryMap.tsx        — Skia/SVG trajectory canvas
-  ActivityIndicator.tsx    — Walk/run/stand badge
+  TrajectoryCanvas.tsx     — Skia trajectory canvas
+  TrajectoryMap(.web).tsx  — canvas entry; bản web tải CanvasKit trước
   CadenceMeter.tsx         — Steps/min display
 
 types/
   sensors.ts               — Sensor data types
   session.ts               — Session schema
 
-old-source/                — Original codebase (read-only ref)
+tests/                     — `npm test`, chạy trên bước đi mô phỏng
 ```
 
 ## Constraints / Conventions
@@ -88,8 +86,12 @@ old-source/                — Original codebase (read-only ref)
 - Chart buffer max: 150 samples — limit re-renders
 - Session storage key prefix: `session:` in MMKV
 - All sensor math runs on JS thread for now (no worklets yet)
-- Calibration `k`: `actualStepLength / 0.75` (baseline model output)
-- Heading stored in radians, displayed in degrees
+- Calibration `k`: quãng đường thật / quãng đường model tính với k = 1
+- `rotation` của expo-sensors là **radian**, không phải độ
+- Step length model nhận variance theo g² và nhịp theo bước/phút
+- Heading: radian, 0 = bắc, theo chiều kim đồng hồ; hiển thị bằng độ
+- Android 12+ cần quyền `HIGH_SAMPLING_RATE_SENSORS`, thiếu thì chỉ ~5 mẫu/giây
+- Bản web chỉ xem giao diện, không có cảm biến
 
 ## Critical insight from migration
 
