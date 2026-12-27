@@ -1,85 +1,94 @@
 import { View, Text, TextInput, TouchableOpacity, Alert } from 'react-native';
-import { useState, useRef } from 'react';
+import { useState, useRef, useEffect } from 'react';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { DeviceMotion } from 'expo-sensors';
-import { toGroundFrame, magnitude } from '@/algorithms/rotationMatrix';
-import { movingAverage } from '@/algorithms/movingAverage';
-import { detectPeak } from '@/algorithms/stepDetection';
+import { groundAxes, subtract, toGroundFrame } from '@/algorithms/groundFrame';
+import { StepDetector } from '@/algorithms/stepDetection';
 import { useTrackingStore } from '@/store/trackingStore';
 import { sensorService } from '@/services/sensorService';
 import { storageService } from '@/services/storageService';
 
 type Phase = 'idle' | 'walking' | 'done';
 
+// Some keyboards type a comma as the decimal mark
+function parseDistance(text: string): number {
+  return parseFloat(text.replace(',', '.'));
+}
+
 export default function CalibrateScreen() {
-  const { calibration, setCalibration } = useTrackingStore();
+  const { calibration, setCalibration, isTracking } = useTrackingStore();
   const [distance, setDistance] = useState('10');
   const [phase, setPhase] = useState<Phase>('idle');
   const [stepCount, setStepCount] = useState(0);
-  const bufRef = useRef<number[]>([]);
-  const [subscription, setSubscription] = useState<ReturnType<typeof DeviceMotion.addListener> | null>(null);
+  // Walked distance according to the step length model with k = 1
+  const modelDistanceRef = useRef(0);
+  const subscriptionRef = useRef<ReturnType<typeof DeviceMotion.addListener> | null>(null);
 
-  function startCalibration() {
-    const dist = parseFloat(distance);
+  useEffect(() => stopListening, []);
+
+  function stopListening() {
+    subscriptionRef.current?.remove();
+    subscriptionRef.current = null;
+  }
+
+  async function startCalibration() {
+    const dist = parseDistance(distance);
     if (isNaN(dist) || dist <= 0) {
       Alert.alert('Invalid distance', 'Enter a positive distance in meters.');
       return;
     }
+    if (isTracking) {
+      Alert.alert('Tracking is running', 'Stop tracking before you calibrate.');
+      return;
+    }
+    if (!(await sensorService.requestPermissions())) {
+      Alert.alert('Permission denied', 'Motion sensors are required.');
+      return;
+    }
     setPhase('walking');
     setStepCount(0);
-    bufRef.current = [];
+    modelDistanceRef.current = 0;
 
     DeviceMotion.setUpdateInterval(20);
+    const detector = new StepDetector();
     let steps = 0;
 
-    const sub = DeviceMotion.addListener((data) => {
-      const { acceleration, rotation } = data;
-      if (!acceleration || !rotation) return;
+    stopListening();
+    subscriptionRef.current = DeviceMotion.addListener((data) => {
+      const { acceleration, accelerationIncludingGravity } = data;
+      if (!acceleration || !accelerationIncludingGravity) return;
 
-      const ground = toGroundFrame(acceleration, rotation.beta ?? 0, rotation.gamma ?? 0);
-      const mag = magnitude(ground);
-      bufRef.current.push(mag);
-      if (bufRef.current.length > 300) bufRef.current.shift();
+      const axes = groundAxes(subtract(accelerationIncludingGravity, acceleration));
+      if (!axes) return;
 
-      const buf = bufRef.current;
-      const variance = buf.slice(-5).reduce((acc, v, _, arr) => {
-        const mean = arr.reduce((a, b) => a + b) / arr.length;
-        return acc + (v - mean) ** 2;
-      }, 0) / Math.min(buf.length, 5);
-
-      const heading = ((rotation.alpha ?? 0) * Math.PI) / 180;
-      const peak = detectPeak(buf, heading, variance, 1.0, 1.5);
-      if (peak) {
+      const step = detector.push(toGroundFrame(acceleration, axes).z, Date.now(), 1);
+      if (step) {
         steps++;
+        modelDistanceRef.current += step.stepLength;
         setStepCount(steps);
       }
     });
-
-    setSubscription(sub);
   }
 
   function finishCalibration() {
-    subscription?.remove();
-    setSubscription(null);
+    stopListening();
     setPhase('done');
 
-    const dist = parseFloat(distance);
-    if (stepCount === 0) {
+    const dist = parseDistance(distance);
+    if (modelDistanceRef.current === 0) {
       Alert.alert('No steps detected', 'Walk again and try.');
       setPhase('idle');
       return;
     }
 
-    const avgStepLength = dist / stepCount;
-    const k = avgStepLength / 0.75;
+    const k = dist / modelDistanceRef.current;
     setCalibration({ k, isCalibrated: true, distanceMeters: dist, stepCount });
     sensorService.setCalibration(k);
     storageService.saveCalibration({ k, distanceMeters: dist, stepCount, savedAt: Date.now() });
   }
 
   function cancelCalibration() {
-    subscription?.remove();
-    setSubscription(null);
+    stopListening();
     setPhase('idle');
     setStepCount(0);
   }
@@ -118,7 +127,7 @@ export default function CalibrateScreen() {
           </View>
           <Text className="text-muted text-sm">
             1. Enter a distance you'll walk in a straight line.{'\n'}
-            2. Hold phone still in pocket or hand.{'\n'}
+            2. Point the top of the phone where you walk and keep it steady.{'\n'}
             3. Press Start, walk the distance, press Done.
           </Text>
           <TouchableOpacity

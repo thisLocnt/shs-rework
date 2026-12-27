@@ -1,10 +1,10 @@
 import { DeviceMotion, DeviceMotionMeasurement, Magnetometer, MagnetometerMeasurement } from 'expo-sensors';
-import { toGroundFrame, magnitude } from '@/algorithms/rotationMatrix';
+import { compassHeading, groundAxes, magnitude, subtract, toGroundFrame } from '@/algorithms/groundFrame';
 import { movingAverage, localVariance } from '@/algorithms/movingAverage';
-import { detectPeak } from '@/algorithms/stepDetection';
+import { StepDetector } from '@/algorithms/stepDetection';
 import { detectPhonePose } from '@/algorithms/phonePoseDetector';
 import { classifyActivity, computeCadence } from '@/algorithms/activityClassifier';
-import { HeadingFusion, magnetometerHeading } from '@/algorithms/headingFusion';
+import { HeadingFusion } from '@/algorithms/headingFusion';
 import { SensorSample, StepEvent, Vec3 } from '@/types/sensors';
 import { ActivityType, PhonePose } from '@/types/session';
 
@@ -30,7 +30,8 @@ export class SensorService {
   private posY = 0;
   private lastStepTs = 0;
   private calibrationK = 1.0;
-  private magHeading: number | null = null;
+  private magField: Vec3 | null = null;
+  private stepDetector = new StepDetector();
   private fusion = new HeadingFusion();
 
   private onSample: SensorCallback | null = null;
@@ -78,51 +79,42 @@ export class SensorService {
     this.posX = 0;
     this.posY = 0;
     this.lastStepTs = 0;
-    this.magHeading = null;
+    this.magField = null;
+    this.stepDetector.reset();
     this.fusion.reset();
     this.activityCheckCounter = 0;
   }
 
   private handleMag = (data: MagnetometerMeasurement) => {
-    this.magHeading = magnetometerHeading(data.x, data.y);
+    this.magField = { x: data.x, y: data.y, z: data.z };
   };
 
   private handleMotion = (data: DeviceMotionMeasurement) => {
     const { acceleration, accelerationIncludingGravity, rotation } = data;
-    if (!acceleration || !rotation) return;
+    if (!acceleration || !accelerationIncludingGravity || !rotation) return;
 
-    const beta = rotation.beta ?? 0;
-    const gamma = rotation.gamma ?? 0;
-    const gyroYaw = ((rotation.alpha ?? 0) * Math.PI) / 180;
+    const axes = groundAxes(subtract(accelerationIncludingGravity, acceleration));
+    if (!axes) return;
 
-    // Heading fusion: gyro + magnetometer
-    const heading = this.fusion.update(gyroYaw, this.magHeading);
+    // rotation is already in radians on iOS and Android
+    const compass = this.magField ? compassHeading(this.magField, axes) : null;
+    const heading = this.fusion.update(rotation.alpha ?? 0, compass);
 
-    const groundAccel = toGroundFrame(acceleration, beta, gamma);
+    const groundAccel = toGroundFrame(acceleration, axes);
     const mag = magnitude(groundAccel);
 
     // Bounded circular buffer
     this.accelBuffer.push(mag);
     if (this.accelBuffer.length > BUFFER_MAX) this.accelBuffer.shift();
 
-    if (accelerationIncludingGravity) {
-      this.gravityBuffer.push(accelerationIncludingGravity);
-      if (this.gravityBuffer.length > GRAVITY_BUFFER_MAX) this.gravityBuffer.shift();
-    }
+    this.gravityBuffer.push(accelerationIncludingGravity);
+    if (this.gravityBuffer.length > GRAVITY_BUFFER_MAX) this.gravityBuffer.shift();
 
     const filtered = movingAverage(this.accelBuffer);
     const variance = localVariance(this.accelBuffer);
 
     const now = Date.now();
-    const stepFreq = this.lastStepTs > 0 ? 1000 / (now - this.lastStepTs) : 1.5;
-
-    const peak = detectPeak(
-      this.accelBuffer,
-      heading,
-      variance,
-      this.calibrationK,
-      stepFreq,
-    );
+    const step = this.stepDetector.push(groundAccel.z, now, this.calibrationK);
 
     const sample: SensorSample = {
       timestamp: now,
@@ -133,22 +125,22 @@ export class SensorService {
     };
     this.onSample?.(sample);
 
-    if (peak) {
+    if (step) {
       this.stepCount++;
-      this.posX += peak.stepLength * Math.cos(heading);
-      this.posY += peak.stepLength * Math.sin(heading);
-      this.lastStepTs = now;
-      this.stepTimestamps.push(now);
+      this.posX += step.stepLength * Math.sin(heading); // east
+      this.posY += step.stepLength * Math.cos(heading); // north
+      this.lastStepTs = step.timestamp;
+      this.stepTimestamps.push(step.timestamp);
       this.stepHeadings.push(heading);
       if (this.stepTimestamps.length > 20) this.stepTimestamps.shift();
       if (this.stepHeadings.length > 20) this.stepHeadings.shift();
 
       this.onStep?.({
         index: this.stepCount,
-        timestamp: now,
+        timestamp: step.timestamp,
         heading,
-        stepLength: peak.stepLength,
-        variance: peak.variance,
+        stepLength: step.stepLength,
+        variance: step.variance,
         x: this.posX,
         y: this.posY,
       });

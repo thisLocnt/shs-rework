@@ -5,7 +5,8 @@ const storage = new MMKV({ id: 'shs-rework' });
 
 const SESSION_PREFIX = 'session:';
 const SESSION_INDEX_KEY = 'session:index';
-const CALIBRATION_KEY = 'calibration';
+// v2: k is now real distance / model distance, so older values no longer apply
+const CALIBRATION_KEY = 'calibration:v2';
 
 interface CalibrationData {
   k: number;
