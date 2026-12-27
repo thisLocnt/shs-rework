@@ -79,6 +79,13 @@ components/
   TrajectoryCanvas.tsx     — Skia trajectory canvas
   TrajectoryMap(.web).tsx  — canvas entry; bản web tải CanvasKit trước
   CadenceMeter.tsx         — Steps/min display
+  Screen.tsx               — khung chung: phong cảnh, tiêu đề, nội dung, nút cuối trang
+  PixelBox/PixelButton/PixelSprite.tsx — khung, nút và hình pixel
+
+theme/
+  colors.js                — bảng màu, dùng chung với Tailwind
+  scenes.ts                — màu phong cảnh của từng tab
+  sprites.ts               — hình pixel viết bằng chữ, mỗi ký tự là một điểm
 
 types/
   sensors.ts               — Sensor data types
@@ -89,6 +96,8 @@ tests/                     — `npm test`, chạy trên bước đi mô phỏng
 
 ## Constraints / Conventions
 
+- Giao diện pixel 90s, hình tự vẽ, không dùng nhân vật hay hình của game có sẵn
+- Font: `font-display` (Press Start 2P) không có dấu tiếng Việt, chữ người dùng nhập phải dùng `font-body` (VT323)
 - Sensor buffer max: 300 samples (~6s @ 50Hz) — prevent memory leak
 - Chart buffer max: 150 samples — limit re-renders
 - Session storage key prefix: `session:` in MMKV

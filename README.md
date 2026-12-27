@@ -6,7 +6,7 @@ It counts each step, estimates how long it was, checks which way you were headin
 
 | Track | Session | Sessions | Calibrate |
 |---|---|---|---|
-| <img src="docs/screenshots/track.png" width="200" alt="Track screen with a live path and 109 steps per minute"> | <img src="docs/screenshots/session.png" width="200" alt="Saved session with its path, stats and activity timeline"> | <img src="docs/screenshots/sessions.png" width="200" alt="List of saved sessions"> | <img src="docs/screenshots/calibrate.png" width="200" alt="Calibration result"> |
+| <img src="docs/screenshots/track.png" width="200" alt="Track screen with a pixel raccoon walking a dirt trail across a meadow"> | <img src="docs/screenshots/session.png" width="200" alt="Saved session with its path, stats and activity timeline"> | <img src="docs/screenshots/sessions.png" width="200" alt="List of saved sessions"> | <img src="docs/screenshots/calibrate.png" width="200" alt="Calibration result"> |
 
 <sub>Real app screens, taken in a browser with simulated sensor data. Nobody's actual office was mapped.</sub>
 
@@ -59,4 +59,4 @@ The math lives in [`algorithms/`](algorithms) and has tests: `npm test`.
 
 ## Built with
 
-Expo SDK 54, React Native, TypeScript, Skia, Zustand, MMKV and NativeWind. A rewrite of my older [Step-and-Heading-System](https://github.com/thisLocnt/Step-and-Heading-System).
+Expo SDK 54, React Native, TypeScript, Skia, Zustand, MMKV and NativeWind. The pixel art is original and lives as text in [`theme/sprites.ts`](theme/sprites.ts). Fonts: Press Start 2P and VT323, both under the Open Font License. A rewrite of my older [Step-and-Heading-System](https://github.com/thisLocnt/Step-and-Heading-System).

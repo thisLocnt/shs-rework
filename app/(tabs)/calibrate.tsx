@@ -1,6 +1,9 @@
-import { View, Text, TextInput, TouchableOpacity } from 'react-native';
+import { View, Text, TextInput } from 'react-native';
 import { useState, useRef } from 'react';
-import { SafeAreaView } from 'react-native-safe-area-context';
+import { PixelBox } from '@/components/PixelBox';
+import { PixelButton } from '@/components/PixelButton';
+import { Raccoon } from '@/components/Raccoon';
+import { Screen } from '@/components/Screen';
 import { useTrackingStore } from '@/store/trackingStore';
 import { useScreenAwake } from '@/hooks/useScreenAwake';
 import { notify } from '@/services/dialog';
@@ -85,90 +88,67 @@ export default function CalibrateScreen() {
   }
 
   return (
-    <SafeAreaView className="flex-1 bg-background">
-      <View className="flex-1 px-4 pt-6">
-        <Text className="text-white text-2xl font-bold mb-6">Calibration</Text>
+    <Screen scene="beach" title="Calibrate">
+      <PixelBox className="px-3 pt-3 pb-4">
+        <Text className="font-body text-xl leading-6 text-muted">Current k factor</Text>
+        <Text className="font-display text-2xl text-ink my-1">{calibration.k.toFixed(4)}</Text>
+        <Text className={`font-body text-xl leading-6 ${calibration.isCalibrated ? 'text-leafDark' : 'text-berry'}`}>
+          {calibration.isCalibrated
+            ? `Calibrated over ${calibration.distanceMeters}m / ${calibration.stepCount} steps`
+            : 'Not calibrated (default)'}
+        </Text>
+      </PixelBox>
 
-        {/* Current calibration */}
-        <View className="bg-surface rounded-xl p-4 mb-6">
-          <Text className="text-muted text-xs mb-1">Current k factor</Text>
-          <Text className="text-white text-3xl font-mono font-bold">
-            {calibration.k.toFixed(4)}
-          </Text>
-          {calibration.isCalibrated && (
-            <Text className="text-secondary text-sm mt-1">
-              Calibrated over {calibration.distanceMeters}m / {calibration.stepCount} steps
-            </Text>
-          )}
-          {!calibration.isCalibrated && (
-            <Text className="text-yellow-400 text-sm mt-1">Not calibrated (default)</Text>
-          )}
-        </View>
-
-        {phase === 'idle' && (
-          <View className="gap-4">
-            <View>
-              <Text className="text-muted text-sm mb-2">Known distance (meters)</Text>
-              <TextInput
-                className="bg-surface text-white rounded-xl px-4 py-3 font-mono text-lg"
-                keyboardType="numeric"
-                value={distance}
-                onChangeText={setDistance}
-                placeholderTextColor="#6b7280"
-              />
-            </View>
-            <Text className="text-muted text-sm">
+      {phase === 'idle' && (
+        <>
+          <PixelBox className="px-3 pt-2 pb-4">
+            <Text className="font-body text-xl text-ink mb-1">Known distance (meters)</Text>
+            <TextInput
+              className="bg-white text-ink font-body text-2xl border-4 border-ink outline-none focus:border-sea px-3 py-2 mb-3"
+              keyboardType="numeric"
+              value={distance}
+              onChangeText={setDistance}
+              accessibilityLabel="Known distance in meters"
+            />
+            <Text className="font-body text-xl leading-6 text-ink">
               1. Enter a distance you'll walk in a straight line.{'\n'}
               2. Point the top of the phone where you walk and keep it steady.{'\n'}
               3. Press Start, walk the distance, press Done.
             </Text>
-            <TouchableOpacity
-              onPress={startCalibration}
-              className="bg-primary rounded-2xl py-4 items-center"
-            >
-              <Text className="text-white font-bold text-lg">Start Walking</Text>
-            </TouchableOpacity>
-          </View>
-        )}
+          </PixelBox>
+          <PixelButton title="Start Walking" look="go" onPress={startCalibration} />
+        </>
+      )}
 
-        {phase === 'walking' && (
-          <View className="gap-4 items-center">
-            <View className="bg-surface rounded-full w-40 h-40 items-center justify-center">
-              <Text className="text-white text-5xl font-mono font-bold">{stepCount}</Text>
-              <Text className="text-muted text-sm mt-1">steps detected</Text>
-            </View>
-            <Text className="text-white text-base">
+      {phase === 'walking' && (
+        <>
+          <PixelBox className="items-center gap-3 px-3 pt-4 pb-5">
+            <Raccoon steps={stepCount} moving pixel={5} />
+            <Text className="font-display text-4xl text-ink">{stepCount}</Text>
+            <Text className="font-body text-xl leading-6 text-muted">steps detected</Text>
+            <Text className="font-body text-xl leading-6 text-ink text-center">
               Walk {distance}m in a straight line, then tap Done.
             </Text>
-            <TouchableOpacity
-              onPress={finishCalibration}
-              className="bg-green-600 rounded-2xl py-4 items-center w-full"
-            >
-              <Text className="text-white font-bold text-lg">Done Walking</Text>
-            </TouchableOpacity>
-            <TouchableOpacity onPress={cancelCalibration}>
-              <Text className="text-muted">Cancel</Text>
-            </TouchableOpacity>
-          </View>
-        )}
+          </PixelBox>
+          <PixelButton title="Done Walking" look="go" onPress={finishCalibration} />
+          <PixelButton title="Cancel" look="plain" onPress={cancelCalibration} />
+        </>
+      )}
 
-        {phase === 'done' && (
-          <View className="gap-4">
-            <View className="bg-green-900/40 border border-green-600 rounded-xl p-4">
-              <Text className="text-green-400 font-bold text-lg">Calibration saved!</Text>
-              <Text className="text-white text-sm mt-1">
+      {phase === 'done' && (
+        <>
+          <PixelBox className="flex-row items-center gap-4 px-3 pt-3 pb-4">
+            <Raccoon pixel={3} />
+            <View className="flex-1">
+              <Text className="font-body text-2xl text-leafDark">Calibration saved!</Text>
+              <Text className="font-body text-xl leading-6 text-ink">
                 k = {calibration.k.toFixed(4)} ({calibration.stepCount} steps / {calibration.distanceMeters}m)
               </Text>
             </View>
-            <TouchableOpacity
-              onPress={() => setPhase('idle')}
-              className="border border-white/20 rounded-2xl py-3 items-center"
-            >
-              <Text className="text-muted">Recalibrate</Text>
-            </TouchableOpacity>
-          </View>
-        )}
-      </View>
-    </SafeAreaView>
+          </PixelBox>
+          <PixelButton title="Recalibrate" look="plain" onPress={() => setPhase('idle')} />
+        </>
+      )}
+    </Screen>
   );
 }

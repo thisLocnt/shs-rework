@@ -10,7 +10,7 @@ export function TrajectoryMap(props: TrajectoryMapProps) {
       opts={{ locateFile: () => '/canvaskit.wasm' }}
       getComponent={async () => ({ default: (await import('./TrajectoryCanvas')).TrajectoryCanvas })}
       componentProps={props}
-      fallback={<View style={{ width, height }} className="bg-surface rounded-2xl" />}
+      fallback={<View style={{ width, height }} className="bg-grass border-4 border-ink" />}
     />
   );
 }

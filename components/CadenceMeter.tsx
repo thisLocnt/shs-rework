@@ -1,32 +1,46 @@
 import { View, Text } from 'react-native';
 import { ActivityType } from '@/types/session';
+import colors from '@/theme/colors';
+import { PixelBox } from './PixelBox';
+import { Raccoon } from './Raccoon';
 
 interface Props {
   cadenceSpm: number;
   activity: ActivityType;
+  steps: number;
 }
 
-const ACTIVITY_LABELS: Record<ActivityType, { label: string; emoji: string; color: string }> = {
-  standing: { label: 'Standing', emoji: '🧍', color: 'text-muted' },
-  walking: { label: 'Walking', emoji: '🚶', color: 'text-secondary' },
-  running: { label: 'Running', emoji: '🏃', color: 'text-orange-400' },
-  turning: { label: 'Turning', emoji: '🔄', color: 'text-yellow-400' },
+const ACTIVITIES: Record<ActivityType, { label: string; color: string }> = {
+  standing: { label: 'Standing', color: colors.muted },
+  walking: { label: 'Walking', color: colors.leaf },
+  running: { label: 'Running', color: colors.berry },
+  turning: { label: 'Turning', color: colors.sea },
 };
 
-export function CadenceMeter({ cadenceSpm, activity }: Props) {
-  const a = ACTIVITY_LABELS[activity];
+const BLOCKS = 16;
+const FULL_SPM = 200;
+
+export function CadenceMeter({ cadenceSpm, activity, steps }: Props) {
+  const { label, color } = ACTIVITIES[activity];
+  const filled = Math.min(BLOCKS, Math.round((cadenceSpm / FULL_SPM) * BLOCKS));
+
   return (
-    <View className="bg-surface rounded-xl p-4">
-      <View className="flex-row items-center justify-between mb-2">
-        <Text className="text-muted text-xs">Activity</Text>
-        <Text className={`text-sm font-semibold ${a.color}`}>
-          {a.emoji} {a.label}
+    <PixelBox className="flex-row items-center gap-4 px-3 pt-3 pb-4">
+      <Raccoon steps={steps} moving={activity !== 'standing'} pixel={4} />
+      <View className="flex-1">
+        <Text className="font-body text-2xl leading-6" style={{ color }}>
+          {label}
         </Text>
+        <View className="flex-row items-end mt-1">
+          <Text className="font-display text-3xl text-ink">{cadenceSpm.toFixed(0)}</Text>
+          <Text className="font-body text-xl leading-6 text-muted ml-2">steps/min</Text>
+        </View>
+        <View className="flex-row bg-ink p-[3px] gap-[2px] mt-2">
+          {Array.from({ length: BLOCKS }, (_, i) => (
+            <View key={i} className="flex-1 h-2" style={{ backgroundColor: i < filled ? color : '#5a4d70' }} />
+          ))}
+        </View>
       </View>
-      <View className="flex-row items-baseline">
-        <Text className="text-white text-4xl font-mono font-bold">{cadenceSpm.toFixed(0)}</Text>
-        <Text className="text-muted text-sm ml-2">steps/min</Text>
-      </View>
-    </View>
+    </PixelBox>
   );
 }
