@@ -59,4 +59,4 @@ The math lives in [`algorithms/`](algorithms) and has tests: `npm test`.
 
 ## Built with
 
-Expo SDK 54, React Native, TypeScript, Skia, Zustand, MMKV and NativeWind. The pixel art is original and lives as text in [`theme/sprites.ts`](theme/sprites.ts). Fonts: Press Start 2P and VT323, both under the Open Font License. A rewrite of my older [Step-and-Heading-System](https://github.com/thisLocnt/Step-and-Heading-System).
+Expo SDK 54, React Native, TypeScript, Skia, Zustand, MMKV and NativeWind. The pixel art is original and lives as text in [`theme/sprites.ts`](theme/sprites.ts). Fonts: Press Start 2P and VT323, both under the Open Font License. A rewrite of my older Step-and-Heading-System.
